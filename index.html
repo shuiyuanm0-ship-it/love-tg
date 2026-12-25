@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>SoulSpace</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="nebula"></div>
@@ -30,16 +30,16 @@
             <div id="orbitSouls"></div>
             <button class="core-btn" onclick="startMatch()"><span id="coreTitle">灵魂匹配</span><span class="core-sub" id="coreSub">寻找同频的人</span></button>
           </div>
-          <div class="entry-grid">
-            <button class="entry-card" onclick="openVoiceBlindBox()">
-              <div class="entry-top"><div class="entry-icon"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg></div><span class="entry-tag">热门</span></div>
-              <div class="entry-title">声音盲盒</div><div class="entry-desc">先听声线再揭晓，凭感觉相遇</div>
-            </button>
-            <button class="entry-card" onclick="openQuiz()">
-              <div class="entry-top"><div class="entry-icon purple"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10" ry="3.5" transform="rotate(-24 12 12)"/></svg></div><span class="entry-tag" style="color:var(--accent-2)">校准</span></div>
-              <div class="entry-title">灵魂星球测试</div><div class="entry-desc">3 题解锁专属星球与同频签</div>
-            </button>
-          </div>
+          <button class="blind-banner" onclick="openVoiceBlindBox()">
+            <div class="blind-left">
+              <div class="entry-icon"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg></div>
+              <div>
+                <div class="entry-title">声音盲盒</div>
+                <div class="entry-desc">先听声线再揭晓，凭感觉相遇</div>
+              </div>
+            </div>
+            <span class="blind-go">抽一个</span>
+          </button>
         </div>
       </section>
       <section class="view" id="view-square">
@@ -58,8 +58,8 @@
       <section class="view" id="view-signals">
         <div class="sec-label">此刻在线 · 点头像听听谁还没睡</div>
         <div class="active-strip" id="activeStrip"></div>
-        <div class="visitor-row" onclick="showToast('接入数据库后，这里展示真实访客列表')">
-          <div><div style="font-size:14px;font-weight:600;margin-bottom:2px">3 位灵魂刚听过你的声音</div><div style="font-size:12px;color:var(--text-3)">同城与深夜频率 · 契合度 90%+</div></div>
+        <div class="visitor-row" onclick="openHeardList()">
+          <div><div style="font-size:14px;font-weight:600;margin-bottom:2px">谁听过我的声音</div><div style="font-size:12px;color:var(--text-3)">实时去重统计 · 点此查看记录</div></div>
           <div class="blur-group"><div class="blur-av" style="background:#312e81">🦉</div><div class="blur-av" style="background:#831843">🐱</div><div class="blur-av" style="background:#115e59">🐳</div></div>
         </div>
         <div id="signalsFeed"></div>
@@ -68,23 +68,26 @@
         <div class="me-wrap">
           <div class="avatar-xl" id="meAvatar" style="background:linear-gradient(135deg,#134e4a,#1e1b4b)">🦊</div>
           <div class="me-name" id="meName">灵魂旅人</div>
-          <div class="me-meta"><span id="mePlanet">深夜治愈星</span> · <b id="meCity" style="font-weight:400">仰光</b></div>
+          <div class="me-meta" id="meMeta"></div>
           <div class="me-bio" id="meBio"></div>
           <div class="me-tags" id="meTags"></div>
           <div class="stats-row">
-            <div><div class="stat-num">28</div><div class="stat-lbl">被听声音</div></div>
-            <div><div class="stat-num" id="statLikes">16</div><div class="stat-lbl">收到同频</div></div>
-            <div><div class="stat-num" id="statPosts">1</div><div class="stat-lbl">我的瞬间</div></div>
+            <button class="stat-btn" onclick="openHeardList()"><div class="stat-num" id="statHeard">0</div><div class="stat-lbl">被听声音</div></button>
+            <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statResonance">0</div><div class="stat-lbl">收到同频</div></button>
+            <button class="stat-btn" onclick="switchTab('square')"><div class="stat-num" id="statPosts">0</div><div class="stat-lbl">我的瞬间</div></button>
           </div>
           <div class="me-section">
-            <div class="me-sec-head"><span class="me-sec-title">我的声音名片</span><button class="me-sec-action" id="recBtn" onclick="toggleMyRecord()">录制一段</button></div>
-            <div class="voice-player" id="myVoicePlayer" onclick="playMyVoice()"><div class="play-btn" id="myVoiceIcon"></div><div class="wave-track" id="myWaveTrack"></div><span class="voice-time" id="myVoiceTime">0:06</span></div>
+            <div class="me-sec-head">
+              <span class="me-sec-title">我的声音名片<span class="rec-status" id="recStatus"><span class="rec-dot"></span>正在录音</span></span>
+              <button class="me-sec-action" id="recBtn" onclick="toggleMyRecord()">录制一段</button>
+            </div>
+            <div class="voice-player" id="myVoicePlayer" onclick="onMyVoiceClick()">
+              <div class="play-btn" id="myVoiceIcon"></div>
+              <div class="wave-track" id="myWaveTrack"></div>
+              <span class="voice-time" id="myVoiceTime">未录制</span>
+            </div>
           </div>
-          <div class="me-section">
-            <div class="me-sec-head"><span class="me-sec-title">破冰灵魂问答</span><button class="me-sec-action" onclick="openEditSheet()">修改</button></div>
-            <div class="qa-card"><div class="qa-card-q" id="meQaQ"></div><div class="qa-card-a" id="meQaA"></div></div>
-          </div>
-          <div class="me-actions"><button class="btn-secondary" onclick="openQuiz()">重测星球</button><button class="btn-primary" onclick="openEditSheet()">编辑档案</button></div>
+          <button class="btn-primary" onclick="openEditSheet()">编辑档案</button>
         </div>
       </section>
     </main>
@@ -98,7 +101,7 @@
   </div>
   <div class="mask" id="modalMask" onclick="if(event.target===this)closeModal()"><div class="sheet" id="modalBody"></div></div>
   <div class="toast" id="toast"></div>
-  <script src="app1.js?v=5"></script>
-  <script src="app2.js?v=5"></script>
+  <script src="app1.js?v=6"></script>
+  <script src="app2.js?v=6"></script>
 </body>
 </html>
