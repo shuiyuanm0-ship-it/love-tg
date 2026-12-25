@@ -2,423 +2,1405 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Match Mini App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SoulSpace · 灵魂与情绪陪伴</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
+    :root {
+      --bg: #090b14;
+      --bg-card: rgba(22, 26, 43, 0.78);
+      --bg-card-solid: #15192b;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --text-sub: #94a3b8;
+      --accent: #2dd4bf;
+      --accent-2: #818cf8;
+      --pink: #f472b6;
+      --nav-h: 64px;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       height: 100dvh;
+      width: 100%;
       overflow: hidden;
       overscroll-behavior: none;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0f1115;
-      color: #fff;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* 星空极光背景 */
+    .cosmos-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 15%, rgba(45, 212, 191, 0.14), transparent 42%),
+        radial-gradient(circle at 85% 25%, rgba(129, 140, 248, 0.16), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(244, 114, 182, 0.09), transparent 45%),
+        var(--bg);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
     }
 
     /* 顶部栏 */
     header {
-      padding: 14px 18px 8px;
+      padding: 12px 18px 10px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       flex-shrink: 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      backdrop-filter: blur(12px);
     }
     .brand {
-      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
       font-weight: 800;
-      background: linear-gradient(90deg, #ff5864, #ff9a5a);
+      letter-spacing: 0.4px;
+      background: linear-gradient(90deg, #2dd4bf, #818cf8);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .user-pill {
-      font-size: 13px;
-      color: #cbd5e1;
-      background: rgba(255,255,255,0.08);
+    .mood-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       padding: 6px 12px;
       border-radius: 999px;
-      max-width: 55%;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+
+    /* 主滚动容器 */
+    .views {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+    }
+    .view { display: none; animation: fadeIn 0.22s ease; }
+    .view.active { display: block; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 通用筛选胶囊 */
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      margin-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .pill-row::-webkit-scrollbar { display: none; }
+    .pill {
+      flex-shrink: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-sub);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .pill.active {
+      background: rgba(45, 212, 191, 0.16);
+      color: var(--accent);
+      border-color: rgba(45, 212, 191, 0.4);
+    }
+
+    /* ========== 1. 星球页 ========== */
+    .planet-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 0 8px;
+    }
+    .online-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--accent);
+      background: rgba(45, 212, 191, 0.1);
+      border: 1px solid rgba(45, 212, 191, 0.22);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 22px;
+    }
+    .dot-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: blink 1.8s infinite;
+    }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .orbit-wrap {
+      position: relative;
+      width: 236px;
+      height: 236px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px dashed rgba(129, 140, 248, 0.35);
+      pointer-events: none;
+    }
+    .ring-1 { width: 232px; height: 232px; animation: spin 22s linear infinite; }
+    .ring-2 { width: 174px; height: 174px; border-color: rgba(45, 212, 191, 0.35); animation: spin-rev 14s linear infinite; }
+    .orbit-wrap.scanning .ring-1 { animation-duration: 2.2s; border-color: rgba(45,212,191,0.75); }
+    .orbit-wrap.scanning .ring-2 { animation-duration: 1.4s; border-color: rgba(244,114,182,0.8); }
+
+    .sat {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #1b2138;
+      border: 1px solid rgba(255,255,255,0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .sat-a { top: -14px; left: 50%; transform: translateX(-50%); }
+    .sat-b { bottom: 16px; right: 4px; }
+    .sat-c { top: 24px; left: -12px; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes spin-rev { to { transform: rotate(-360deg); } }
+
+    .core-btn {
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      border: none;
+      background: radial-gradient(circle at 30% 30%, #2dd4bf, #6366f1 75%);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      box-shadow: 0 0 38px rgba(45, 212, 191, 0.42), inset 0 2px 10px rgba(255,255,255,0.35);
+      transition: transform 0.16s ease;
+    }
+    .core-btn:active { transform: scale(0.93); }
+    .core-sub { font-size: 11px; font-weight: 500; opacity: 0.9; }
+
+    .quick-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .quick-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .quick-card:active { transform: scale(0.97); }
+    .quick-icon { font-size: 22px; margin-bottom: 6px; }
+    .quick-title { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+    .quick-desc { font-size: 11px; color: var(--text-sub); line-height: 1.4; }
+
+    /* ========== 2. 广场页 ========== */
+    .moment-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 12px;
+      backdrop-filter: blur(10px);
+    }
+    .m-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .m-user { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .m-name { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .planet-tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(129, 140, 248, 0.18);
+      color: #a5b4fc;
+    }
+    .m-meta { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+    .m-mood {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: #cbd5e1;
+    }
+    .m-body { font-size: 14px; line-height: 1.6; color: #e2e8f0; margin-bottom: 10px; white-space: pre-wrap; }
+    .tags-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tag {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-sub);
+    }
+    .tag.match {
+      background: rgba(45, 212, 191, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(45, 212, 191, 0.35);
+    }
+    .m-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      padding-top: 10px;
+    }
+    .m-actions { display: flex; gap: 16px; }
+    .m-btn {
+      background: none;
+      border: none;
+      color: var(--text-sub);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .m-btn.liked { color: var(--pink); }
+    .whisper-btn {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(45, 212, 191, 0.14);
+      border: 1px solid rgba(45, 212, 191, 0.3);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .fab {
+      position: fixed;
+      right: 18px;
+      bottom: calc(var(--nav-h) + 18px + env(safe-area-inset-bottom));
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #2dd4bf, #6366f1);
+      color: #fff;
+      font-size: 26px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 24px rgba(45, 212, 191, 0.38);
+      cursor: pointer;
+      z-index: 20;
+    }
+    .fab.show { display: flex; }
+
+    /* ========== 3. 信号页 ========== */
+    .teaser-card {
+      background: linear-gradient(135deg, rgba(129, 140, 248, 0.18), rgba(244, 114, 182, 0.14));
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .blur-avatars { display: flex; }
+    .blur-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: -10px;
+      border: 2px solid var(--bg);
+      filter: blur(2.5px);
+      font-size: 16px;
+    }
+    .signal-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+    .signal-info { flex: 1; min-width: 0; }
+    .signal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .signal-msg {
+      font-size: 12px;
+      color: var(--text-sub);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
-    /* 卡片区域 */
-    .stage {
-      flex: 1;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 12px 18px;
-      overflow: hidden;
-    }
-    .card {
-      position: absolute;
-      width: calc(100% - 36px);
-      max-width: 380px;
-      height: 100%;
-      max-height: 540px;
-      border-radius: 24px;
-      overflow: hidden;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      touch-action: none;
-      user-select: none;
-      transition: transform 0.25s ease, opacity 0.25s ease;
-    }
-    .card.dragging { transition: none; }
-
-    .avatar-bg {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 110px;
-      z-index: 0;
-    }
-    .gradient-overlay {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0.05) 100%);
-      z-index: 1;
-    }
-
-    /* 滑动印章 */
-    .stamp {
-      position: absolute;
-      top: 28px;
-      padding: 6px 16px;
-      border-radius: 10px;
-      font-size: 26px;
-      font-weight: 900;
-      letter-spacing: 2px;
-      border: 4px solid;
-      opacity: 0;
-      z-index: 3;
-      pointer-events: none;
-    }
-    .stamp.like {
-      left: 22px;
-      color: #22c55e;
-      border-color: #22c55e;
-      transform: rotate(-14deg);
-    }
-    .stamp.nope {
-      right: 22px;
-      color: #ef4444;
-      border-color: #ef4444;
-      transform: rotate(14deg);
-    }
-
-    /* 资料文字 */
-    .info {
-      position: relative;
-      z-index: 2;
-      padding: 22px;
-    }
-    .name-row {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-    .name { font-size: 26px; font-weight: 800; }
-    .age { font-size: 22px; font-weight: 400; color: #e2e8f0; }
-    .city { font-size: 13px; color: #cbd5e1; margin-bottom: 10px; }
-    .bio { font-size: 15px; line-height: 1.45; color: #f1f5f9; margin-bottom: 12px; }
-    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tag {
-      font-size: 12px;
-      padding: 4px 10px;
+    .unread-dot {
+      padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.16);
-      backdrop-filter: blur(6px);
-    }
-
-    /* 空状态 */
-    .empty {
-      text-align: center;
-      color: #94a3b8;
-      display: none;
-    }
-    .empty.show { display: block; }
-    .empty p { margin-bottom: 16px; font-size: 15px; }
-    .reload-btn {
-      background: linear-gradient(90deg, #ff5864, #ff9a5a);
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--pink);
       color: #fff;
+    }
+
+    /* ========== 4. 我的页 ========== */
+    .profile-hero {
+      background: linear-gradient(145deg, rgba(45, 212, 191, 0.14), rgba(22, 26, 43, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      margin-bottom: 14px;
+    }
+    .profile-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .avatar-lg {
+      width: 64px;
+      height: 64px;
+      font-size: 32px;
+      border: 2px solid rgba(45, 212, 191, 0.5);
+    }
+    .profile-bio { font-size: 13px; color: #cbd5e1; line-height: 1.55; margin-bottom: 12px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .btn-primary {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 14px;
       border: none;
-      padding: 12px 26px;
-      border-radius: 999px;
-      font-size: 15px;
+      background: linear-gradient(90deg, #2dd4bf, #6366f1);
+      color: #fff;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
     }
-
-    /* 底部操作按钮 */
-    .actions {
-      padding: 10px 0 24px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 28px;
-      flex-shrink: 0;
-    }
-    .btn {
-      width: 62px;
-      height: 62px;
-      border-radius: 50%;
-      border: none;
-      font-size: 26px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .btn-ghost {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
-      background: #1b1f27;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.35);
-      transition: transform 0.12s ease;
     }
-    .btn:active { transform: scale(0.9); }
-    .btn-nope { color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
-    .btn-like { color: #22c55e; border: 1px solid rgba(34,197,94,0.3); }
-    .btn-reset { width: 46px; height: 46px; font-size: 18px; color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
 
-    /* 配对成功弹窗 */
-    .modal {
+    /* ========== 底部导航 ========== */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+      padding-bottom: env(safe-area-inset-bottom);
+      background: rgba(13, 16, 28, 0.92);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 30;
+    }
+    .nav-item {
+      background: none;
+      border: none;
+      color: var(--text-sub);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+    }
+    .nav-item svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+    .nav-item.active { color: var(--accent); }
+    .nav-badge {
+      position: absolute;
+      top: 8px;
+      right: calc(50% - 18px);
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--pink);
+      display: none;
+    }
+    .nav-badge.show { display: block; }
+
+    /* ========== 弹窗系统 ========== */
+    .modal-mask {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.82);
+      z-index: 80;
+      background: rgba(4, 6, 12, 0.8);
       backdrop-filter: blur(8px);
       display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    .modal-mask.show { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 420px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: var(--bg-card-solid);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px;
+      padding: 20px;
+      animation: slideUp 0.22s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(28px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .sheet-title { font-size: 17px; font-weight: 800; }
+    .close-x {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255,255,255,0.08);
+      color: var(--text-sub);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    /* 声音名片 */
+    .voice-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(45, 212, 191, 0.1);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin: 12px 0;
+      cursor: pointer;
+    }
+    .play-circle {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #06221e;
+      display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 99;
-      padding: 24px;
+      font-weight: 900;
+      font-size: 12px;
+      flex-shrink: 0;
     }
-    .modal.show { display: flex; }
-    .modal-box {
+    .waves { flex: 1; display: flex; align-items: center; gap: 3px; height: 22px; }
+    .wave {
+      width: 3px;
+      border-radius: 2px;
+      background: rgba(45, 212, 191, 0.55);
+      transition: height 0.2s;
+    }
+    .voice-bar.playing .wave { animation: waveBounce 0.6s ease-in-out infinite alternate; background: var(--accent); }
+    @keyframes waveBounce { from { height: 4px; } to { height: 20px; } }
+
+    .qa-box {
+      background: rgba(255,255,255,0.04);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .qa-q { font-size: 11px; color: var(--accent-2); margin-bottom: 4px; font-weight: 600; }
+    .qa-a { font-size: 13px; color: #e2e8f0; line-height: 1.5; }
+
+    .ice-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+    .ice-btn {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(129, 140, 248, 0.28);
+      background: rgba(129, 140, 248, 0.1);
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .ice-btn:active { background: rgba(129, 140, 248, 0.24); }
+
+    /* 表单输入 */
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--text-sub); margin-bottom: 6px; }
+    .input, .textarea {
       width: 100%;
-      max-width: 320px;
-      background: #1b1f27;
-      border-radius: 24px;
-      padding: 28px 22px;
-      text-align: center;
-      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
     }
-    .modal-emoji { font-size: 56px; margin-bottom: 10px; }
-    .modal-title {
-      font-size: 24px;
-      font-weight: 800;
-      background: linear-gradient(90deg, #ff5864, #ff9a5a);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      margin-bottom: 8px;
+    .textarea { min-height: 86px; resize: none; font-family: inherit; }
+    .pick-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pick-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid transparent;
+      color: #cbd5e1;
+      cursor: pointer;
     }
-    .modal-desc { font-size: 14px; color: #cbd5e1; margin-bottom: 20px; line-height: 1.5; }
+    .pick-chip.on {
+      background: rgba(45, 212, 191, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* 轻提示 */
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(20, 26, 44, 0.96);
+      border: 1px solid rgba(45, 212, 191, 0.45);
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s;
+      z-index: 120;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">🔥 MatchDemo</div>
-    <div class="user-pill" id="userLabel">访客模式</div>
-  </header>
+  <div class="cosmos-bg"></div>
 
-  <main class="stage" id="stage">
-    <div class="empty" id="emptyState">
-      <div style="font-size:48px; margin-bottom:10px;">✨</div>
-      <p>演示卡片已经全部滑完啦</p>
-      <button class="reload-btn" onclick="resetCards()">再来一轮</button>
+  <div class="app-shell">
+    <header>
+      <div class="brand">✦ SoulSpace</div>
+      <button class="mood-chip" id="moodBtn" onclick="openMoodPicker()">🌙 深夜失眠中</button>
+    </header>
+
+    <div class="views">
+      <!-- 1. 星球页 -->
+      <section class="view active" id="view-planet">
+        <div class="pill-row" id="planetFilters">
+          <button class="pill active" onclick="setFilter('all', this)">🌌 全部星球</button>
+          <button class="pill" onclick="setFilter('yangon', this)">📍 同城·仰光</button>
+          <button class="pill" onclick="setFilter('night', this)">🌙 深夜树洞</button>
+          <button class="pill" onclick="setFilter('game', this)">🎮 游戏搭子</button>
+        </div>
+
+        <div class="planet-stage">
+          <div class="online-badge">
+            <span class="dot-pulse"></span>
+            <span id="onlineCount">当前 128 颗同频灵魂在线</span>
+          </div>
+
+          <div class="orbit-wrap" id="orbitWrap">
+            <div class="ring ring-1">
+              <div class="sat sat-a">🪐</div>
+              <div class="sat sat-b">🎧</div>
+            </div>
+            <div class="ring ring-2">
+              <div class="sat sat-c">☕</div>
+            </div>
+            <button class="core-btn" id="matchBtn" onclick="startSoulMatch()">
+              <span id="matchBtnTitle">灵魂匹配</span>
+              <span class="core-sub" id="matchBtnSub">寻找同频的人</span>
+            </button>
+          </div>
+
+          <div class="quick-grid">
+            <div class="quick-card" onclick="openQuizModal()">
+              <div class="quick-icon">🔮</div>
+              <div class="quick-title">灵魂性格测试</div>
+              <div class="quick-desc">3 道题测出你的专属星球与频率</div>
+            </div>
+            <div class="quick-card" onclick="switchTab('square')">
+              <div class="quick-icon">🫧</div>
+              <div class="quick-title">深夜情绪广场</div>
+              <div class="quick-desc">发条瞬间，看看此刻谁和你一样</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 广场页 -->
+      <section class="view" id="view-square">
+        <div class="pill-row">
+          <button class="pill active" onclick="filterMoments('all', this)">✨ 推荐瞬间</button>
+          <button class="pill" onclick="filterMoments('mood', this)">🌧️ 情绪树洞</button>
+          <button class="pill" onclick="filterMoments('life', this)">🍜 日常找搭子</button>
+        </div>
+        <div id="momentsList"></div>
+      </section>
+
+      <!-- 3. 信号页 -->
+      <section class="view" id="view-signals">
+        <div class="teaser-card" onclick="showToast('接入真实后端后，这里可查看谁访问了你的主页')">
+          <div>
+            <div style="font-size:14px; font-weight:700; margin-bottom:3px;">有 3 颗灵魂偷偷看过你</div>
+            <div style="font-size:11px; color:#cbd5e1;">你们都带有「深夜聊天」「咖啡」引力签</div>
+          </div>
+          <div class="blur-avatars">
+            <div class="blur-dot" style="background:#6366f1;">🦊</div>
+            <div class="blur-dot" style="background:#ec4899;">🐱</div>
+            <div class="blur-dot" style="background:#14b8a6;">🦉</div>
+          </div>
+        </div>
+        <div id="signalsList"></div>
+      </section>
+
+      <!-- 4. 我的页 -->
+      <section class="view" id="view-me">
+        <div class="profile-hero">
+          <div class="profile-top">
+            <div class="avatar avatar-lg" id="meAvatar" style="background:linear-gradient(135deg,#2dd4bf,#6366f1);">🦊</div>
+            <div>
+              <div style="font-size:19px; font-weight:800; margin-bottom:4px;" id="meName">灵魂旅人</div>
+              <span class="planet-tag" id="mePlanet">深夜治愈星</span>
+              <div style="font-size:12px; color:var(--text-sub); margin-top:5px;" id="meCity">📍 仰光 · 不强制露脸</div>
+            </div>
+          </div>
+          <div class="profile-bio" id="meBio"></div>
+          <div class="tags-wrap" id="meTags"></div>
+          <div class="btn-row">
+            <button class="btn-primary" onclick="openEditProfile()">编辑灵魂档案</button>
+            <button class="btn-ghost" onclick="openQuizModal()">重测专属星球</button>
+          </div>
+        </div>
+
+        <div class="moment-card" style="font-size:12px; color:var(--text-sub); line-height:1.6;">
+          <div style="color:#e2e8f0; font-weight:700; margin-bottom:4px;">💡 当前为 Soul 风格前端体验版</div>
+          你修改的档案、测试结果、发布的广场瞬间和打招呼记录都会保存在本机浏览器中。确认界面与玩法满意后，下一步接入 Supabase 数据库即可支持真人实时互动。
+        </div>
+      </section>
     </div>
-  </main>
 
-  <div class="actions">
-    <button class="btn btn-nope" onclick="triggerSwipe('left')">✕</button>
-    <button class="btn btn-reset" onclick="resetCards()">↺</button>
-    <button class="btn btn-like" onclick="triggerSwipe('right')">♥</button>
+    <!-- 发布瞬间悬浮按钮 -->
+    <button class="fab" id="fabPost" onclick="openPostModal()">+</button>
+
+    <!-- 底部导航 -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="planet" onclick="switchTab('planet')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-24 12 12)"/></svg>
+        <span>星球</span>
+      </button>
+      <button class="nav-item" data-tab="square" onclick="switchTab('square')">
+        <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+        <span>广场</span>
+      </button>
+      <button class="nav-item" data-tab="signals" onclick="switchTab('signals')">
+        <span class="nav-badge" id="signalBadge"></span>
+        <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>信号</span>
+      </button>
+      <button class="nav-item" data-tab="me" onclick="switchTab('me')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+        <span>我的</span>
+      </button>
+    </nav>
   </div>
 
-  <div class="modal" id="matchModal">
-    <div class="modal-box">
-      <div class="modal-emoji" id="matchEmoji">🎉</div>
-      <div class="modal-title">配对成功！</div>
-      <div class="modal-desc" id="matchDesc"></div>
-      <button class="reload-btn" onclick="closeModal()">继续探索</button>
-    </div>
+  <!-- 通用弹窗容器 -->
+  <div class="modal-mask" id="modalMask" onclick="if(event.target===this) closeModal()">
+    <div class="modal-sheet" id="modalContent"></div>
   </div>
+
+  <div class="toast" id="toast"></div>
 
   <script>
-    // 初始化 Telegram Mini App
+    // 1. 初始化 Telegram Mini App（修复顶部白条 & 防止误滑关闭）
     const tg = window.Telegram && window.Telegram.WebApp;
+    let tgUserName = '灵魂旅人';
     if (tg) {
       tg.ready();
       tg.expand();
-      const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
-      if (user) {
-        const displayName = user.first_name + (user.last_name ? ' ' + user.last_name : '');
-        document.getElementById('userLabel').textContent = '👋 ' + displayName;
-      }
+      try {
+        if (tg.setHeaderColor) tg.setHeaderColor('#090b14');
+        if (tg.setBackgroundColor) tg.setBackgroundColor('#090b14');
+        if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+        const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+        if (u && u.first_name) {
+          tgUserName = u.first_name + (u.last_name ? ' ' + u.last_name : '');
+        }
+      } catch (e) {}
     }
 
-    function haptic(type) {
-      if (tg && tg.HapticFeedback) {
-        if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
-        else tg.HapticFeedback.impactOccurred('light');
-      }
+    function haptic(type = 'light') {
+      try {
+        if (tg && tg.HapticFeedback) {
+          if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
+          else tg.HapticFeedback.impactOccurred(type);
+        }
+      } catch (e) {}
     }
 
-    // 演示数据
-    const sampleProfiles = [
+    function esc(str) {
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    // 2. 基础字典与演示灵魂库
+    const MOODS = ['🌙 深夜失眠中', '☕ 咖啡续命中', '🎧 戴耳机放空', '🎮 找人开黑', '💭 随便聊聊', '🌧️ 有点emo'];
+    const ALL_TAGS = ['深夜聊天', '咖啡控', '打游戏', '做饭美食', '听歌放空', '看小说', '高冷慢热', '不搞套路', '同城探店', '电影控'];
+    const AVATARS = ['🦊', '🐱', '🦉', '🐳', '🐰', '🐼', '🦋', '🌙', '🪐', '☄️'];
+
+    const SOUL_POOL = [
       {
-        name: "May", age: 23, city: "📍 Yangon · 2 km",
-        bio: "Coffee addict, late night chats, looking for chill vibes.",
-        tags: ["咖啡", "音乐", "夜猫子"],
-        emoji: "☕", bg: "linear-gradient(135deg, #6366f1, #a855f7)",
-        willMatch: false
+        id: 's1', name: '晚风', avatar: '🦉', bg: 'linear-gradient(135deg,#6366f1,#3b82f6)',
+        planet: '深夜电台星', city: '仰光', cat: ['yangon', 'night'], match: 96,
+        voiceSec: '0:07', voiceText: '“刚泡完茶准备听会歌，如果你也还没睡，聊聊今天最无聊的一件事吧。”',
+        qaQ: '什么瞬间会让你觉得跟一个人很同频？',
+        qaA: '不用刻意找话题，发一句废话对方也能接得住的时候。',
+        tags: ['深夜聊天', '听歌放空', '咖啡控', '高冷慢热'],
+        icebreakers: ['刚看到你也在仰光，今晚怎么还没睡？', '深夜电台星报道，你平时听什么歌单？', '今天最无聊的一件事：盯着屏幕发呆十分钟。']
       },
       {
-        name: "Lin", age: 25, city: "📍 Yangon · 5 km",
-        bio: "无聊找人聊聊天，平时喜欢打游戏和探店吃好吃的。",
-        tags: ["游戏", "美食", "纯聊天"],
-        emoji: "🎮", bg: "linear-gradient(135deg, #ec4899, #f97316)",
-        willMatch: true
+        id: 's2', name: 'Aki', avatar: '🐱', bg: 'linear-gradient(135deg,#ec4899,#f97316)',
+        planet: '自由风行星', city: '仰光', cat: ['yangon', 'game'], match: 93,
+        voiceSec: '0:05', voiceText: '“下班只想躺着打两把游戏或者吃顿辣的，拒绝说教。”',
+        qaQ: '最近最想找个什么搭子？',
+        qaA: '能一起打游戏不压力队友、或者互相分享今晚吃了啥的普通朋友。',
+        tags: ['打游戏', '做饭美食', '不搞套路', '同城探店'],
+        icebreakers: ['同款打游戏+爱吃辣，你平时玩什么游戏？', '今晚吃了什么好吃的？互相馋一下', '不搞套路纯聊天，交个同城搭子吗？']
       },
       {
-        name: "Hnin", age: 22, city: "📍 Downtown · 3 km",
-        bio: "Rarely online. Say something interesting.",
-        tags: ["高冷", "电影", "摄影"],
-        emoji: "🌙", bg: "linear-gradient(135deg, #0ea5e9, #14b8a6)",
-        willMatch: false
+        id: 's3', name: '雾岛', avatar: '🐳', bg: 'linear-gradient(135deg,#14b8a6,#0ea5e9)',
+        planet: '慢热治愈星', city: '未知星系', cat: ['night'], match: 91,
+        voiceSec: '0:09', voiceText: '“现实里话很少，但遇到聊得来的人其实挺话痨的。”',
+        qaQ: '如果你有一整天完全属于自己的时间，你会怎么过？',
+        qaA: '睡到自然醒，喝杯冰咖啡，窝在房间看小说听雨声。',
+        tags: ['高冷慢热', '看小说', '咖啡控', '深夜聊天'],
+        icebreakers: ['“现实话少网上话痨”太真实了，最近在看什么小说？', '冰咖啡加听雨声，简直是顶级享受', '慢热星人向你发射了一条试探信号 📡']
       },
       {
-        name: "Chloe", age: 24, city: "📍 Yangon · 1 km",
-        bio: "Looking for new friends to kill boredom. What's your favorite food?",
-        tags: ["美食", "旅行", "随缘"],
-        emoji: "🍜", bg: "linear-gradient(135deg, #f59e0b, #ef4444)",
-        willMatch: true
+        id: 's4', name: 'Lin', avatar: '🐰', bg: 'linear-gradient(135deg,#a855f7,#ec4899)',
+        planet: '赛博探险星', city: '仰光', cat: ['yangon', 'game'], match: 89,
+        voiceSec: '0:06', voiceText: '“工作太累了，急需一个能吐槽日常的树洞朋友。”',
+        qaQ: '最近让你心情变好的小事是什么？',
+        qaA: '下班回家吃上一顿自己做的热乎晚饭。',
+        tags: ['做饭美食', '打游戏', '深夜聊天', '不搞套路'],
+        icebreakers: ['打工人的日常太懂了，今天遇到什么离谱事了？', '自己做饭最拿手的是哪道菜？', '树洞已就位，欢迎随时来吐槽']
       }
     ];
 
-    const stage = document.getElementById('stage');
-    const emptyState = document.getElementById('emptyState');
-    let cards = [];
-
-    function renderCards() {
-      document.querySelectorAll('.card').forEach(el => el.remove());
-      emptyState.classList.remove('show');
-      cards = [];
-
-      // 倒序插入，让第一个人在最上面
-      [...sampleProfiles].reverse().forEach((p) => {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.innerHTML = `
-          <div class="avatar-bg" style="background:${p.bg}">${p.emoji}</div>
-          <div class="gradient-overlay"></div>
-          <div class="stamp like">LIKE</div>
-          <div class="stamp nope">NOPE</div>
-          <div class="info">
-            <div class="name-row">
-              <span class="name">${p.name}</span>
-              <span class="age">${p.age}</span>
-            </div>
-            <div class="city">${p.city}</div>
-            <div class="bio">${p.bio}</div>
-            <div class="tags">${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
-          </div>
-        `;
-        card.profileData = p;
-        attachDrag(card);
-        stage.appendChild(card);
-        cards.push(card);
-      });
-    }
-
-    function attachDrag(card) {
-      let startX = 0, startY = 0, currentX = 0, isDragging = false;
-      const likeStamp = card.querySelector('.stamp.like');
-      const nopeStamp = card.querySelector('.stamp.nope');
-
-      card.addEventListener('pointerdown', (e) => {
-        if (card !== cards[cards.length - 1]) return;
-        isDragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        card.classList.add('dragging');
-        card.setPointerCapture(e.pointerId);
-      });
-
-      card.addEventListener('pointermove', (e) => {
-        if (!isDragging) return;
-        currentX = e.clientX - startX;
-        const currentY = (e.clientY - startY) * 0.25;
-        const rotate = currentX * 0.06;
-        card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)`;
-
-        const ratio = Math.min(Math.abs(currentX) / 90, 1);
-        likeStamp.style.opacity = currentX > 0 ? ratio : 0;
-        nopeStamp.style.opacity = currentX < 0 ? ratio : 0;
-      });
-
-      card.addEventListener('pointerup', () => {
-        if (!isDragging) return;
-        isDragging = false;
-        card.classList.remove('dragging');
-        if (currentX > 90) completeSwipe(card, 'right');
-        else if (currentX < -90) completeSwipe(card, 'left');
-        else {
-          card.style.transform = '';
-          likeStamp.style.opacity = 0;
-          nopeStamp.style.opacity = 0;
-        }
-        currentX = 0;
-      });
-    }
-
-    function triggerSwipe(dir) {
-      const topCard = cards[cards.length - 1];
-      if (!topCard) return;
-      topCard.querySelector(dir === 'right' ? '.stamp.like' : '.stamp.nope').style.opacity = 1;
-      completeSwipe(topCard, dir);
-    }
-
-    function completeSwipe(card, dir) {
-      haptic('light');
-      const flyX = dir === 'right' ? window.innerWidth * 1.2 : -window.innerWidth * 1.2;
-      card.style.transform = `translate(${flyX}px, 40px) rotate(${dir === 'right' ? 25 : -25}deg)`;
-      card.style.opacity = 0;
-      cards.pop();
-
-      if (dir === 'right' && card.profileData.willMatch) {
-        setTimeout(() => showMatch(card.profileData), 220);
+    const DEFAULT_MOMENTS = [
+      {
+        id: 'm1', name: '晚风', avatar: '🦉', bg: 'linear-gradient(135deg,#6366f1,#3b82f6)',
+        planet: '深夜电台星', time: '8 分钟前', mood: '🌙 深夜失眠中', category: 'mood',
+        content: '白天忙完一天明明很困，一到凌晨两点反而精神了。有没有同样还没睡的，随便聊两句？',
+        tags: ['深夜聊天', '听歌放空'], likes: 12, liked: false
+      },
+      {
+        id: 'm2', name: 'Aki', avatar: '🐱', bg: 'linear-gradient(135deg,#ec4899,#f97316)',
+        planet: '自由风行星', time: '32 分钟前', mood: '🍜 嘴馋想吃辣', category: 'life',
+        content: '仰光这边晚上有什么推荐的好吃的？或者有没有同城喜欢自己做饭的交流下菜单。',
+        tags: ['做饭美食', '同城探店'], likes: 19, liked: false
+      },
+      {
+        id: 'm3', name: '雾岛', avatar: '🐳', bg: 'linear-gradient(135deg,#14b8a6,#0ea5e9)',
+        planet: '慢热治愈星', time: '1 小时前', mood: '🎧 戴耳机放空', category: 'mood',
+        content: '其实找人聊天不是为了非要发展成什么关系，只是有时候很想把今天发生的小事讲给一个不认识的陌生人听。',
+        tags: ['高冷慢热', '不搞套路'], likes: 34, liked: false
       }
-      setTimeout(() => {
-        card.remove();
-        if (cards.length === 0) emptyState.classList.add('show');
-      }, 260);
+    ];
+
+    // 3. 状态加载与本地持久化
+    const STORE_KEY = 'soul_space_tg_v2';
+    function loadState() {
+      const fallback = {
+        profile: {
+          name: tgUserName,
+          avatar: '🦊',
+          planet: '深夜治愈星',
+          city: '仰光',
+          mood: MOODS[0],
+          bio: '平时喜欢喝咖啡、打游戏，随缘找个同频的人随便聊聊天。',
+          tags: ['深夜聊天', '咖啡控', '打游戏', '不搞套路']
+        },
+        moments: DEFAULT_MOMENTS,
+        signals: [
+          {
+            id: 'sig0', name: '系统星球引导员', avatar: '🪐', bg: 'linear-gradient(135deg,#2dd4bf,#6366f1)',
+            planet: '官方空间站', time: '刚刚', msg: '欢迎来到 SoulSpace！去“星球”试一次灵魂匹配，或在广场发一条瞬间吧。', unread: true
+          }
+        ]
+      };
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (tgUserName !== '灵魂旅人' && parsed.profile && parsed.profile.name === '灵魂旅人') {
+          parsed.profile.name = tgUserName;
+        }
+        return Object.assign(fallback, parsed);
+      } catch (e) { return fallback; }
     }
 
-    function showMatch(profile) {
-      haptic('success');
-      document.getElementById('matchEmoji').textContent = profile.emoji;
-      document.getElementById('matchDesc').textContent = `你和 ${profile.name} 互相点了喜欢！正式版接入后端后，这里会直接跳转对方 Telegram 私聊。`;
-      document.getElementById('matchModal').classList.add('show');
+    let state = loadState();
+    let currentFilter = 'all';
+    let currentMomentFilter = 'all';
+    let currentMatchedSoul = null;
+    let voiceTimer = null;
+
+    function saveState() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
     }
 
-    function closeModal() {
-      document.getElementById('matchModal').classList.remove('show');
-    }
-
-    function resetCards() {
+    // 4. 导航与渲染
+    function switchTab(tab) {
       haptic('light');
-      renderCards();
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + tab).classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('fabPost').classList.toggle('show', tab === 'square');
+      if (tab === 'square') renderMoments();
+      if (tab === 'signals') renderSignals();
+      if (tab === 'me') renderProfile();
     }
 
-    renderCards();
+    function setFilter(f, el) {
+      haptic('light');
+      currentFilter = f;
+      document.querySelectorAll('#planetFilters .pill').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function filterMoments(f, el) {
+      haptic('light');
+      currentMomentFilter = f;
+      el.parentElement.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+      renderMoments();
+    }
+
+    function renderHeader() {
+      document.getElementById('moodBtn').textContent = state.profile.mood;
+    }
+
+    function renderMoments() {
+      const list = document.getElementById('momentsList');
+      const items = state.moments.filter(m => currentMomentFilter === 'all' || m.category === currentMomentFilter);
+      list.innerHTML = items.map(m => `
+        <div class="moment-card">
+          <div class="m-head">
+            <div class="m-user">
+              <div class="avatar" style="background:${m.bg}">${m.avatar}</div>
+              <div>
+                <div class="m-name">${esc(m.name)} <span class="planet-tag">${esc(m.planet)}</span></div>
+                <div class="m-meta">${esc(m.time)}</div>
+              </div>
+            </div>
+            <span class="m-mood">${esc(m.mood)}</span>
+          </div>
+          <div class="m-body">${esc(m.content)}</div>
+          <div class="tags-wrap">
+            ${m.tags.map(t => `<span class="tag ${state.profile.tags.includes(t) ? 'match' : ''}">#${esc(t)}</span>`).join('')}
+          </div>
+          <div class="m-foot">
+            <div class="m-actions">
+              <button class="m-btn ${m.liked ? 'liked' : ''}" onclick="toggleLike('${m.id}')">
+                ${m.liked ? '♥' : '♡'} ${m.likes}
+              </button>
+            </div>
+            <button class="whisper-btn" onclick="sendWhisperFromMoment('${esc(m.name)}','${m.avatar}','${m.bg}','${esc(m.planet)}')">发悄悄话</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleLike(id) {
+      haptic('light');
+      const m = state.moments.find(x => x.id === id);
+      if (!m) return;
+      m.liked = !m.liked;
+      m.likes += m.liked ? 1 : -1;
+      saveState();
+      renderMoments();
+    }
+
+    function sendWhisperFromMoment(name, avatar, bg, planet) {
+      haptic('success');
+      addSignal({ name, avatar, bg, planet, msg: '你回应了 Ta 的广场瞬间：同频一下 👋' });
+      showToast(`已向 ${name} 发送同频悄悄话`);
+    }
+
+    function renderSignals() {
+      const hasUnread = state.signals.some(s => s.unread);
+      document.getElementById('signalBadge').classList.toggle('show', hasUnread);
+      const list = document.getElementById('signalsList');
+      list.innerHTML = state.signals.map(s => `
+        <div class="signal-item" onclick="openSignalDetail('${s.id}')">
+          <div class="avatar" style="background:${s.bg}">${s.avatar}</div>
+          <div class="signal-info">
+            <div class="signal-top">
+              <span class="m-name">${esc(s.name)} <span class="planet-tag">${esc(s.planet)}</span></span>
+              <span style="font-size:11px; color:var(--text-sub);">${esc(s.time)}</span>
+            </div>
+            <div class="signal-msg">${esc(s.msg)}</div>
+          </div>
+          ${s.unread ? '<span class="unread-dot">新</span>' : ''}
+        </div>
+      `).join('');
+    }
+
+    function openSignalDetail(id) {
+      const s = state.signals.find(x => x.id === id);
+      if (!s) return;
+      s.unread = false;
+      saveState();
+      renderSignals();
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">${s.avatar} ${esc(s.name)}</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div class="qa-box">
+          <div class="qa-q">${esc(s.planet)} · 最近互动</div>
+          <div class="qa-a">${esc(s.msg)}</div>
+        </div>
+        <div style="font-size:12px; color:var(--text-sub); margin-bottom:16px; line-height:1.5;">
+          接入后端数据库后，双方互相回应同频信号时，机器人会自动推送对方 Telegram 账号，点下方按钮直接跳转私聊。
+        </div>
+        <button class="btn-primary" onclick="closeModal(); showToast('正式版将直接拉起 Telegram 私聊窗口')">跳转 Telegram 私聊</button>
+      `);
+    }
+
+    function renderProfile() {
+      const p = state.profile;
+      document.getElementById('meAvatar').textContent = p.avatar;
+      document.getElementById('meName').textContent = p.name;
+      document.getElementById('mePlanet').textContent = p.planet;
+      document.getElementById('meCity').textContent = `📍 ${p.city} · 虚拟形象模式`;
+      document.getElementById('meBio').textContent = p.bio;
+      document.getElementById('meTags').innerHTML = p.tags.map(t => `<span class="tag match">#${esc(t)}</span>`).join('');
+    }
+
+    // 5. 灵魂匹配流程
+    let isMatching = false;
+    function startSoulMatch() {
+      if (isMatching) return;
+      isMatching = true;
+      haptic('medium');
+      const wrap = document.getElementById('orbitWrap');
+      wrap.classList.add('scanning');
+      document.getElementById('matchBtnTitle').textContent = '搜寻中...';
+      document.getElementById('matchBtnSub').textContent = '正在校准频率';
+
+      setTimeout(() => {
+        isMatching = false;
+        wrap.classList.remove('scanning');
+        document.getElementById('matchBtnTitle').textContent = '灵魂匹配';
+        document.getElementById('matchBtnSub').textContent = '寻找同频的人';
+
+        const pool = SOUL_POOL.filter(s => currentFilter === 'all' || s.cat.includes(currentFilter));
+        const pick = pool[Math.floor(Math.random() * pool.length)] || SOUL_POOL[0];
+        haptic('success');
+        openMatchedCard(pick);
+      }, 1100);
+    }
+
+    function openMatchedCard(soul) {
+      currentMatchedSoul = soul;
+      const commonCount = soul.tags.filter(t => state.profile.tags.includes(t)).length;
+      const bars = Array.from({length: 18}, (_, i) => `<div class="wave" style="height:${6 + ((i*7)%13)}px; animation-delay:${(i%5)*0.1}s"></div>`).join('');
+
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">✨ 发现同频灵魂</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+          <div class="avatar avatar-lg" style="background:${soul.bg}">${soul.avatar}</div>
+          <div style="flex:1;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span style="font-size:18px; font-weight:800;">${esc(soul.name)}</span>
+              <span style="font-size:14px; font-weight:800; color:var(--accent);">${soul.match}% 契合</span>
+            </div>
+            <div style="margin-top:4px; display:flex; gap:6px; align-items:center;">
+              <span class="planet-tag">${esc(soul.planet)}</span>
+              <span style="font-size:11px; color:var(--text-sub);">📍 ${esc(soul.city)} · ${commonCount}个共同签</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="tags-wrap">
+          ${soul.tags.map(t => `<span class="tag ${state.profile.tags.includes(t) ? 'match' : ''}">#${esc(t)}</span>`).join('')}
+        </div>
+
+        <div class="voice-bar" id="voiceBar" onclick="toggleVoiceSim()">
+          <div class="play-circle" id="voiceIcon">▶</div>
+          <div class="waves">${bars}</div>
+          <span style="font-size:12px; color:var(--accent); font-weight:700;">${soul.voiceSec}</span>
+        </div>
+        <div style="font-size:12px; color:#cbd5e1; margin:-4px 0 12px 4px; font-style:italic;">${esc(soul.voiceText)}</div>
+
+        <div class="qa-box">
+          <div class="qa-q">灵魂问答 · ${esc(soul.qaQ)}</div>
+          <div class="qa-a">${esc(soul.qaA)}</div>
+        </div>
+
+        <div style="font-size:12px; color:var(--text-sub); margin-bottom:8px;">💬 点击下方破冰开场白，一键发射信号：</div>
+        <div class="ice-list">
+          ${soul.icebreakers.map(txt => `<button class="ice-btn" onclick="greetSoul('${esc(txt)}')">“${esc(txt)}”</button>`).join('')}
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-ghost" onclick="closeModal(); setTimeout(startSoulMatch, 180);">换一颗星球</button>
+          <button class="btn-primary" onclick="greetSoul('嗨，我们在 SoulSpace 匹配到了，随便聊聊？')">直接打招呼</button>
+        </div>
+      `);
+    }
+
+    function toggleVoiceSim() {
+      const bar = document.getElementById('voiceBar');
+      const icon = document.getElementById('voiceIcon');
+      if (!bar) return;
+      haptic('light');
+      if (bar.classList.contains('playing')) {
+        bar.classList.remove('playing');
+        icon.textContent = '▶';
+        clearTimeout(voiceTimer);
+      } else {
+        bar.classList.add('playing');
+        icon.textContent = '❚❚';
+        voiceTimer = setTimeout(() => {
+          if (bar) bar.classList.remove('playing');
+          if (icon) icon.textContent = '▶';
+        }, 4500);
+      }
+    }
+
+    function greetSoul(text) {
+      if (!currentMatchedSoul) return;
+      haptic('success');
+      const s = currentMatchedSoul;
+      addSignal({ name: s.name, avatar: s.avatar, bg: s.bg, planet: s.planet, msg: '你发送了：' + text });
+      closeModal();
+      showToast(`信号已发送给 ${s.name}，去“信号”页查看`);
+    }
+
+    function addSignal(item) {
+      state.signals.unshift({
+        id: 'sig_' + Date.now(),
+        name: item.name,
+        avatar: item.avatar,
+        bg: item.bg,
+        planet: item.planet,
+        time: '刚刚',
+        msg: item.msg,
+        unread: true
+      });
+      saveState();
+      document.getElementById('signalBadge').classList.add('show');
+    }
+
+    // 6. 发布瞬间弹窗
+    let draftMood = MOODS[0];
+    let draftTags = ['深夜聊天'];
+    function openPostModal() {
+      haptic('light');
+      draftMood = state.profile.mood;
+      draftTags = [state.profile.tags[0] || '深夜聊天'];
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">🫧 发布一条情绪瞬间</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div class="field">
+          <label>此刻心情</label>
+          <div class="pick-grid" id="postMoodGrid">
+            ${MOODS.map(m => `<button class="pick-chip ${m===draftMood?'on':''}" onclick="pickPostMood('${m}', this)">${m}</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <label>想说的话</label>
+          <textarea class="textarea" id="postText" placeholder="记录此刻的想法、吐槽或找个聊天搭子..."></textarea>
+        </div>
+        <div class="field">
+          <label>带上引力签（最多选 3 个）</label>
+          <div class="pick-grid">
+            ${ALL_TAGS.slice(0, 8).map(t => `<button class="pick-chip ${draftTags.includes(t)?'on':''}" onclick="toggleDraftTag('${t}', this)">#${t}</button>`).join('')}
+          </div>
+        </div>
+        <button class="btn-primary" onclick="submitPost()">发射到情绪广场</button>
+      `);
+    }
+
+    function pickPostMood(m, el) {
+      draftMood = m;
+      el.parentElement.querySelectorAll('.pick-chip').forEach(c => c.classList.remove('on'));
+      el.classList.add('on');
+    }
+
+    function toggleDraftTag(t, el) {
+      if (draftTags.includes(t)) {
+        draftTags = draftTags.filter(x => x !== t);
+        el.classList.remove('on');
+      } else if (draftTags.length < 3) {
+        draftTags.push(t);
+        el.classList.add('on');
+      }
+    }
+
+    function submitPost() {
+      const content = document.getElementById('postText').value.trim();
+      if (!content) return showToast('先随便写点什么再发布吧');
+      haptic('success');
+      state.moments.unshift({
+        id: 'm_' + Date.now(),
+        name: state.profile.name,
+        avatar: state.profile.avatar,
+        bg: 'linear-gradient(135deg,#2dd4bf,#6366f1)',
+        planet: state.profile.planet,
+        time: '刚刚',
+        mood: draftMood,
+        category: draftMood.includes('失眠') || draftMood.includes('emo') ? 'mood' : 'life',
+        content,
+        tags: draftTags.length ? [...draftTags] : ['深夜聊天'],
+        likes: 1,
+        liked: true
+      });
+      saveState();
+      closeModal();
+      renderMoments();
+      showToast('已发布到广场 ✨');
+    }
+
+    // 7. 心情快选 & 编辑资料 & 灵魂性格测试
+    function openMoodPicker() {
+      haptic('light');
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">切换此刻心情状态</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div class="pick-grid" style="margin-bottom:10px;">
+          ${MOODS.map(m => `<button class="pick-chip ${m===state.profile.mood?'on':''}" style="padding:9px 14px; font-size:13px;" onclick="setMyMood('${m}')">${m}</button>`).join('')}
+        </div>
+      `);
+    }
+
+    function setMyMood(m) {
+      haptic('light');
+      state.profile.mood = m;
+      saveState();
+      renderHeader();
+      closeModal();
+      showToast('状态已更新为 ' + m);
+    }
+
+    let editAvatar = '';
+    let editTags = [];
+    function openEditProfile() {
+      haptic('light');
+      editAvatar = state.profile.avatar;
+      editTags = [...state.profile.tags];
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">编辑我的灵魂档案</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div class="field">
+          <label>选择虚拟形象</label>
+          <div class="pick-grid">
+            ${AVATARS.map(a => `<button class="pick-chip ${a===editAvatar?'on':''}" style="font-size:18px;" onclick="pickEditAvatar('${a}', this)">${a}</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <label>灵魂昵称</label>
+          <input class="input" id="editName" value="${esc(state.profile.name)}" maxlength="18" />
+        </div>
+        <div class="field">
+          <label>所在城市</label>
+          <input class="input" id="editCity" value="${esc(state.profile.city)}" maxlength="16" />
+        </div>
+        <div class="field">
+          <label>签名简介</label>
+          <textarea class="textarea" id="editBio" maxlength="80">${esc(state.profile.bio)}</textarea>
+        </div>
+        <div class="field">
+          <label>我的引力签（最多 5 个）</label>
+          <div class="pick-grid">
+            ${ALL_TAGS.map(t => `<button class="pick-chip ${editTags.includes(t)?'on':''}" onclick="toggleEditTag('${t}', this)">#${t}</button>`).join('')}
+          </div>
+        </div>
+        <button class="btn-primary" onclick="saveProfile()">保存档案</button>
+      `);
+    }
+
+    function pickEditAvatar(a, el) {
+      editAvatar = a;
+      el.parentElement.querySelectorAll('.pick-chip').forEach(c => c.classList.remove('on'));
+      el.classList.add('on');
+    }
+
+    function toggleEditTag(t, el) {
+      if (editTags.includes(t)) {
+        editTags = editTags.filter(x => x !== t);
+        el.classList.remove('on');
+      } else if (editTags.length < 5) {
+        editTags.push(t);
+        el.classList.add('on');
+      }
+    }
+
+    function saveProfile() {
+      state.profile.avatar = editAvatar;
+      state.profile.name = document.getElementById('editName').value.trim() || tgUserName;
+      state.profile.city = document.getElementById('editCity').value.trim() || '未知星系';
+      state.profile.bio = document.getElementById('editBio').value.trim() || '随缘聊天。';
+      state.profile.tags = editTags.length ? editTags : ['深夜聊天'];
+      saveState();
+      renderProfile();
+      closeModal();
+      showToast('灵魂档案已保存');
+    }
+
+    const QUIZ = [
+      { q: '1/3 忙碌一天回到家，你更想怎么充电？', opts: [['关灯听歌放空自己', 'calm'], ['打两把游戏或刷直播', 'play'], ['找个聊得来的人吐槽', 'warm']] },
+      { q: '2/3 遇到刚认识的陌生人，你的聊天风格是？', opts: [['慢热高冷，看对方怎么聊', 'calm'], ['直爽不搞套路，有啥说啥', 'play'], ['温柔接话，喜欢深度聊天', 'warm']] },
+      { q: '3/3 你最期待在这里遇到什么样的人？', opts: [['凌晨还能接住梗的夜猫子', 'calm'], ['一起吃喝打游戏的搭子', 'play'], ['能安静倾听的情绪树洞', 'warm']] }
+    ];
+    let quizStep = 0, quizScore = { calm: 0, play: 0, warm: 0 };
+
+    function openQuizModal() {
+      haptic('light');
+      quizStep = 0;
+      quizScore = { calm: 0, play: 0, warm: 0 };
+      renderQuizStep();
+    }
+
+    function renderQuizStep() {
+      const item = QUIZ[quizStep];
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">🔮 灵魂星球测试</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div style="font-size:15px; font-weight:700; margin-bottom:14px; line-height:1.5;">${item.q}</div>
+        <div class="ice-list">
+          ${item.opts.map(([txt, key]) => `<button class="ice-btn" style="padding:13px 14px; font-size:13px;" onclick="answerQuiz('${key}')">${txt}</button>`).join('')}
+        </div>
+      `);
+    }
+
+    function answerQuiz(key) {
+      haptic('light');
+      quizScore[key]++;
+      quizStep++;
+      if (quizStep < QUIZ.length) return renderQuizStep();
+      let planet = '深夜治愈星', desc = '外冷内热，外表看起来有点高冷，其实遇到同频的人很真诚。';
+      if (quizScore.play >= quizScore.calm && quizScore.play >= quizScore.warm) {
+        planet = '自由风行星'; desc = '反感套路和束缚，喜欢轻松直接、一起打游戏或分享日常的相处模式。';
+      } else if (quizScore.calm >= quizScore.warm) {
+        planet = '高冷独行星'; desc = '有自己的精神世界，不迎合不讨好，只在真正有意思的灵魂面前打开话匣子。';
+      }
+      state.profile.planet = planet;
+      saveState();
+      renderProfile();
+      haptic('success');
+      openModal(`
+        <div class="sheet-head">
+          <div class="sheet-title">✨ 测试结果已生成</div>
+          <button class="close-x" onclick="closeModal()">✕</button>
+        </div>
+        <div style="text-align:center; padding:12px 0 18px;">
+          <div style="font-size:52px; margin-bottom:8px;">🪐</div>
+          <div style="font-size:22px; font-weight:800; color:var(--accent); margin-bottom:8px;">${planet}</div>
+          <div style="font-size:13px; color:#cbd5e1; line-height:1.6;">${desc}</div>
+        </div>
+        <button class="btn-primary" onclick="closeModal(); showToast('专属星球称号已写入你的档案')">收下星球称号</button>
+      `);
+    }
+
+    // 弹窗 & Toast 工具
+    function openModal(html) {
+      document.getElementById('modalContent').innerHTML = html;
+      document.getElementById('modalMask').classList.add('show');
+    }
+    function closeModal() {
+      clearTimeout(voiceTimer);
+      document.getElementById('modalMask').classList.remove('show');
+    }
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    // 初始化界面
+    renderHeader();
+    renderMoments();
+    renderSignals();
+    renderProfile();
   </script>
 </body>
 </html>
