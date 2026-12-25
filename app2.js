@@ -1,4 +1,4 @@
-function switchTab(t){stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.getElementById('fabBtn').classList.toggle('show',t==='square');if(t==='planet')renderOrbit();if(t==='square')renderMoments();if(t==='signals')renderSignals();if(t==='me')renderMe();}
+function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.getElementById('fabBtn').classList.toggle('show',t==='square');if(t==='planet')renderOrbit();if(t==='square')renderMoments();if(t==='signals')renderSignals();if(t==='me')renderMe();}
 function setPlanetFilter(f,el){haptic();pFilter=f;el.parentElement.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');renderOrbit();}
 function setMomentFilter(f,el){stopAll();haptic();mFilter=f;el.parentElement.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');renderMoments();}
 const renderHeader=()=>document.getElementById('headerMood').textContent=state.profile.mood;
@@ -26,7 +26,24 @@ function openSignalChat(id){
 function sendReply(id){const i=document.getElementById('replyInput'),t=i?i.value.trim():'',s=state.signals.find(x=>x.id===id);if(!t||!s)return;haptic();s.messages.push({from:'out',text:t});s.time='刚刚';save();openSignalChat(id);}
 function renderMe(){
   const p=state.profile;
-  document.getElementById('meAvatar').textContent=p.avatar;document.getElementById('meName').textContent=p.name;document.getElementById('mePlanet').textContent=p.planet;document.getElementById('meCity').textContent=p.city;document.getElementById('meBio').textContent=p.bio;document.getElementById('meTags').textContent=p.tags.join('  ·  ');document.getElementById('meQaQ').textContent=p.qaQ;document.getElementById('meQaA').textContent=p.qaA;document.getElementById('statPosts').textContent=state.moments.filter(m=>!m.soulId).length||1;document.getElementById('statLikes').textContent=15+state.signals.length;document.getElementById('myVoiceIcon').innerHTML=PLAY;document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');document.getElementById('myVoiceTime').textContent=fmt(myDur);
+  document.getElementById('meAvatar').textContent=p.avatar;document.getElementById('meName').textContent=p.name;
+  document.getElementById('meMeta').innerHTML=`<span>${esc(p.city)}</span> · ${esc(p.mood)}`;
+  document.getElementById('meBio').textContent=p.bio;document.getElementById('meTags').textContent=p.tags.join('  ·  ');
+  document.getElementById('statHeard').textContent=state.heardBy.length;
+  document.getElementById('statResonance').textContent=state.signals.filter(s=>s.messages.some(m=>m.from==='in')).length;
+  document.getElementById('statPosts').textContent=state.moments.filter(m=>!m.soulId).length;
+  if(!isRec){
+    document.getElementById('myVoiceIcon').innerHTML=PLAY;
+    document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');
+    document.getElementById('myVoiceTime').textContent=myDur?fmt(myDur):'未录制';
+  }
+}
+function openHeardList(){
+  haptic();
+  const body=state.heardBy.length
+    ? state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${u.bg}">${u.avatar}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(u.name)}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">听过你的声音名片（已去重计数）</div></div></div>`).join('')
+    : '<div style="text-align:center;padding:24px 0;font-size:13px;color:var(--text-3);line-height:1.7">暂无听众记录<br>接入 Supabase 后，有真人听你声音会实时 +1，同一人重复听不重复计算</div>';
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">被听声音（${state.heardBy.length} 人）</div>${body}`);
 }
 function startMatch(){
   if(matching)return;matching=true;haptic('medium');const box=document.getElementById('orbitBox');box.classList.add('scanning');document.getElementById('coreTitle').textContent='搜寻中';document.getElementById('coreSub').textContent='正在校准频率';
@@ -45,43 +62,60 @@ function openGreetSheet(){if(!activeSoul)return;stopAll();haptic();openModal(`<d
 function sendPreset(i){if(activeSoul)finishGreet(activeSoul.ice[i]);}
 function sendCustom(){finishGreet((document.getElementById('greetInput').value||'').trim()||'嗨，刚听完你的声音，随便聊聊？');}
 function finishGreet(text){haptic('success');const ex=state.signals.find(s=>s.name===activeSoul.name);if(ex){ex.messages.push({from:'out',text});ex.time='刚刚';ex.unread=true;}else state.signals.unshift({id:'sig_'+Date.now(),soulId:activeSoul.id,name:activeSoul.name,avatar:activeSoul.avatar,bg:activeSoul.bg,planet:activeSoul.planet,time:'刚刚',unread:true,messages:[{from:'out',text}]});save();document.getElementById('navDot').classList.add('show');closeModal();showToast('已向 '+activeSoul.name+' 发射信号');}
-async function toggleMyRecord(){
-  haptic();const btn=document.getElementById('recBtn');
-  if(isRec&&rec){rec.stop();isRec=false;btn.textContent='录制一段';return;}
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return showToast('当前环境暂不支持直录，已保留示例音轨');
-  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];rec=new MediaRecorder(st);rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());if(myUrl)URL.revokeObjectURL(myUrl);myUrl=URL.createObjectURL(new Blob(chunks,{type:'audio/webm'}));myDur=Math.max(1,Math.round((Date.now()-recTs)/1000));document.getElementById('myVoiceTime').textContent=fmt(myDur);showToast('录音完成，点击语音条试听');};recTs=Date.now();rec.start();isRec=true;btn.textContent='停止录制';showToast('正在录音，说完点“停止录制”');}catch(e){showToast('未获得麦克风权限，已保留示例音轨');}
+function stopMyRecord(){
+  if(!isRec)return;isRec=false;clearInterval(recTick);recTick=null;
+  if(rec&&rec.state!=='inactive')try{rec.stop();}catch(e){}
+  if(audioCtx)try{audioCtx.close();}catch(e){} audioCtx=null;analyser=null;
+  const pl=document.getElementById('myVoicePlayer'),btn=document.getElementById('recBtn'),st=document.getElementById('recStatus');
+  if(pl)pl.classList.remove('recording');if(st)st.classList.remove('show');
+  if(btn){btn.textContent=myDur?'重新录制':'录制一段';btn.classList.remove('rec-on');}
+  document.getElementById('myVoiceIcon').innerHTML=PLAY;
+  document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');
+  document.getElementById('myVoiceTime').textContent=myDur?fmt(myDur):'未录制';
 }
-function playMyVoice(){const el=document.getElementById('myVoicePlayer');if(el)playVoice('my',el,myDur,null,myUrl);}
+async function toggleMyRecord(){
+  haptic('medium');if(isRec)return stopMyRecord();
+  stopAll();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return showToast('当前环境暂不支持录音');
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks=[];rec=new MediaRecorder(stream);
+    rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+    rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(!chunks.length)return;if(myUrl)URL.revokeObjectURL(myUrl);myUrl=URL.createObjectURL(new Blob(chunks,{type:'audio/webm'}));myDur=Math.max(1,Math.round((Date.now()-recTs)/1000));document.getElementById('myVoiceTime').textContent=fmt(myDur);document.getElementById('recBtn').textContent='重新录制';showToast('录制完成，点击语音条试听');};
+    try{const AC=window.AudioContext||window.webkitAudioContext;audioCtx=new AC();analyser=audioCtx.createAnalyser();analyser.fftSize=64;audioCtx.createMediaStreamSource(stream).connect(analyser);}catch(e){analyser=null;}
+    recTs=Date.now();rec.start();isRec=true;
+    const pl=document.getElementById('myVoicePlayer'),btn=document.getElementById('recBtn'),st=document.getElementById('recStatus');
+    pl.classList.add('recording');st.classList.add('show');btn.textContent='停止录制';btn.classList.add('rec-on');
+    document.getElementById('myVoiceIcon').innerHTML=STOP_SQ;
+    const bars=[...document.querySelectorAll('#myWaveTrack .w-bar')],freq=analyser?new Uint8Array(analyser.frequencyBinCount):null;
+    recTick=setInterval(()=>{
+      const sec=(Date.now()-recTs)/1000;
+      document.getElementById('myVoiceTime').textContent=fmt(sec);
+      if(analyser&&freq)analyser.getByteFrequencyData(freq);
+      bars.forEach((b,i)=>{const v=freq?freq[i%freq.length]/255:0;const idle=6+Math.abs(Math.sin(sec*6+i*.7))*9;b.style.height=Math.min(27,Math.max(idle,6+v*24)).toFixed(0)+'px';});
+      if(sec>=30)stopMyRecord();
+    },85);
+  }catch(e){showToast('请允许麦克风权限后再录制');}
+}
+function onMyVoiceClick(){if(isRec)return stopMyRecord();if(!myUrl||!myDur)return toggleMyRecord();const el=document.getElementById('myVoicePlayer');if(el)playVoice('my',el,myDur,null,myUrl);}
 let dTags=[],dVoice=false;
-function toggleDVoice(el){dVoice=!dVoice;el.classList.toggle('on',dVoice);}
+function toggleDVoice(el){if(!myDur)return showToast('先去“我的”录一段声音名片吧');dVoice=!dVoice;el.classList.toggle('on',dVoice);}
 function openPostSheet(topic){
   haptic();dTags=topic?[topic]:[state.profile.tags[0]||'深夜聊天'];dVoice=false;
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">发一条瞬间</div><div class="field"><textarea class="textarea" id="postInput" placeholder="${topic?'聊聊 #'+topic+' ...':'此刻在想什么，或者想找个什么搭子？'}"></textarea></div><div class="field"><button class="chip" onclick="toggleDVoice(this)">附带我的声音名片 (${fmt(myDur)})</button></div><div class="field"><label>选择话题（最多 2 个）</label><div class="chip-wrap">${ALL_TAGS.slice(0,7).map((t,i)=>`<button class="chip ${dTags.includes(t)?'on':''}" onclick="togglePTag(${i},this)">#${t}</button>`).join('')}</div></div><button class="btn-primary" onclick="submitPost()">发布到广场</button>`);
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">发一条瞬间</div><div class="field"><textarea class="textarea" id="postInput" placeholder="${topic?'聊聊 #'+topic+' ...':'此刻在想什么，或者想找个什么搭子？'}"></textarea></div><div class="field"><button class="chip" onclick="toggleDVoice(this)">附带我的声音名片${myDur?' ('+fmt(myDur)+')':''}</button></div><div class="field"><label>选择话题（最多 2 个）</label><div class="chip-wrap">${ALL_TAGS.slice(0,7).map((t,i)=>`<button class="chip ${dTags.includes(t)?'on':''}" onclick="togglePTag(${i},this)">#${t}</button>`).join('')}</div></div><button class="btn-primary" onclick="submitPost()">发布到广场</button>`);
 }
 function togglePTag(i,el){const t=ALL_TAGS[i];if(dTags.includes(t)){dTags=dTags.filter(x=>x!==t);el.classList.remove('on');}else if(dTags.length<2){dTags.push(t);el.classList.add('on');}}
-function submitPost(){const txt=document.getElementById('postInput').value.trim();if(!txt)return showToast('先写点什么再发布吧');haptic('success');state.moments.unshift({id:'m_'+Date.now(),soulId:null,name:state.profile.name,avatar:state.profile.avatar,bg:'linear-gradient(135deg,#134e4a,#1e1b4b)',planet:state.profile.planet,time:'刚刚',category:state.profile.mood.includes('失眠')||state.profile.mood.includes('emo')?'mood':'life',content:txt,voiceSec:dVoice?myDur:0,tags:dTags.length?[...dTags]:['深夜聊天'],likes:1,liked:true});save();closeModal();renderMoments();showToast('已发布到广场');}
+function submitPost(){const txt=document.getElementById('postInput').value.trim();if(!txt)return showToast('先写点什么再发布吧');haptic('success');state.moments.unshift({id:'m_'+Date.now(),soulId:null,name:state.profile.name,avatar:state.profile.avatar,bg:'linear-gradient(135deg,#134e4a,#1e1b4b)',planet:state.profile.city,time:'刚刚',category:state.profile.mood.includes('失眠')||state.profile.mood.includes('emo')?'mood':'life',content:txt,voiceSec:dVoice?myDur:0,tags:dTags.length?[...dTags]:['深夜聊天'],likes:1,liked:true});save();closeModal();renderMoments();showToast('已发布到广场');}
 function openMoodSheet(){haptic();openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">此刻状态</div><div class="chip-wrap" style="margin-bottom:8px">${MOODS.map((m,i)=>`<button class="chip ${m===state.profile.mood?'on':''}" style="padding:9px 15px;font-size:13px" onclick="setMood(${i})">${m}</button>`).join('')}</div>`);}
-function setMood(i){haptic();state.profile.mood=MOODS[i];save();renderHeader();closeModal();showToast('状态已切换');}
+function setMood(i){haptic();state.profile.mood=MOODS[i];save();renderHeader();renderMe();closeModal();showToast('状态已切换');}
 let eAv='',eTags=[];
 function openEditSheet(){
   haptic();eAv=state.profile.avatar;eTags=[...state.profile.tags];
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">编辑档案</div><div class="field"><label>虚拟头像</label><div class="chip-wrap">${AVATARS.map((a,i)=>`<button class="chip ${a===eAv?'on':''}" style="font-size:18px" onclick="pickAv(${i},this)">${a}</button>`).join('')}</div></div><div class="field"><label>昵称</label><input class="input" id="fName" value="${esc(state.profile.name)}" maxlength="16" /></div><div class="field"><label>城市</label><input class="input" id="fCity" value="${esc(state.profile.city)}" maxlength="14" /></div><div class="field"><label>一句话简介</label><textarea class="textarea" id="fBio" maxlength="60">${esc(state.profile.bio)}</textarea></div><div class="field"><label>破冰回答（${esc(state.profile.qaQ)}）</label><textarea class="textarea" id="fQaA" maxlength="60">${esc(state.profile.qaA)}</textarea></div><div class="field"><label>兴趣标签（最多 4 个）</label><div class="chip-wrap">${ALL_TAGS.map((t,i)=>`<button class="chip ${eTags.includes(t)?'on':''}" onclick="toggleETag(${i},this)">${t}</button>`).join('')}</div></div><button class="btn-primary" onclick="saveEdit()">保存</button>`);
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">编辑档案</div><div class="field"><label>虚拟头像</label><div class="chip-wrap">${AVATARS.map((a,i)=>`<button class="chip ${a===eAv?'on':''}" style="font-size:18px" onclick="pickAv(${i},this)">${a}</button>`).join('')}</div></div><div class="field"><label>昵称</label><input class="input" id="fName" value="${esc(state.profile.name)}" maxlength="16" /></div><div class="field"><label>城市</label><input class="input" id="fCity" value="${esc(state.profile.city)}" maxlength="14" /></div><div class="field"><label>一句话简介</label><textarea class="textarea" id="fBio" maxlength="60">${esc(state.profile.bio)}</textarea></div><div class="field"><label>兴趣标签（最多 4 个）</label><div class="chip-wrap">${ALL_TAGS.map((t,i)=>`<button class="chip ${eTags.includes(t)?'on':''}" onclick="toggleETag(${i},this)">${t}</button>`).join('')}</div></div><button class="btn-primary" onclick="saveEdit()">保存</button>`);
 }
 function pickAv(i,el){eAv=AVATARS[i];el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
 function toggleETag(i,el){const t=ALL_TAGS[i];if(eTags.includes(t)){eTags=eTags.filter(x=>x!==t);el.classList.remove('on');}else if(eTags.length<4){eTags.push(t);el.classList.add('on');}}
-function saveEdit(){state.profile.avatar=eAv;state.profile.name=document.getElementById('fName').value.trim()||tgName;state.profile.city=document.getElementById('fCity').value.trim()||'未知星系';state.profile.bio=document.getElementById('fBio').value.trim()||'随缘聊天。';state.profile.qaA=document.getElementById('fQaA').value.trim()||'随缘接住每一句日常。';state.profile.tags=eTags.length?eTags:['深夜聊天'];save();renderMe();closeModal();showToast('档案已更新');}
-const QUIZ=[{q:'1/3 忙碌一天回到家，你更想怎么充电？',o:[['关灯听歌放空自己','calm'],['打两把游戏或刷视频','play'],['找聊得来的人随便聊聊','warm']]},{q:'2/3 面对刚认识的人，你的聊天习惯是？',o:[['慢热高冷，看对方怎么聊','calm'],['直爽不搞套路，有啥说啥','play'],['温和接话，喜欢走心聊天','warm']]},{q:'3/3 你最期待在这里遇到什么人？',o:[['凌晨还能接住梗的夜猫子','calm'],['一起吃喝打游戏的搭子','play'],['能安静倾听的情绪树洞','warm']]}];
-let qIdx=0,qSc={calm:0,play:0,warm:0};
-function openQuiz(){haptic();qIdx=0;qSc={calm:0,play:0,warm:0};renderQuiz();}
-function renderQuiz(){const cur=QUIZ[qIdx];openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${cur.q}</div><div class="ice-list">${cur.o.map(([t,k])=>`<button class="ice-item" onclick="ansQuiz('${k}')">${t}</button>`).join('')}</div>`);}
-function ansQuiz(k){
-  haptic();qSc[k]++;qIdx++;if(qIdx<QUIZ.length)return renderQuiz();
-  let pl='深夜治愈星',ds='外冷内热，遇到真正同频的人会非常真诚。',tp='今日易遇：深夜电台星（契合度 96%）';
-  if(qSc.play>=qSc.calm&&qSc.play>=qSc.warm){pl='自由风行星';ds='反感套路，喜欢轻松直接、一起玩乐和分享日常的相处。';tp='今日易遇：赛博探险星（契合度 93%）';}
-  else if(qSc.calm>=qSc.warm){pl='高冷独行星';ds='有自己的精神世界，不迎合不讨好，只在有趣的人面前打开话匣。';tp='今日易遇：慢热治愈星（契合度 94%）';}
-  state.profile.planet=pl;save();renderMe();haptic('success');
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div style="text-align:center;padding:10px 0 20px"><div style="font-size:12px;color:var(--text-3);margin-bottom:6px">你的专属星球</div><div style="font-size:24px;font-weight:800;color:var(--accent);margin-bottom:8px">${pl}</div><div style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:12px">${ds}</div><div style="display:inline-block;font-size:12px;color:#a5b4fc;background:rgba(129,140,248,.12);padding:5px 12px;border-radius:999px">${tp}</div></div><button class="btn-primary" onclick="closeModal();showToast('专属星球已同步到档案')">收下结果</button>`);
-}
+function saveEdit(){state.profile.avatar=eAv;state.profile.name=document.getElementById('fName').value.trim()||tgName;state.profile.city=document.getElementById('fCity').value.trim()||'未知星系';state.profile.bio=document.getElementById('fBio').value.trim()||'随缘聊天。';state.profile.tags=eTags.length?eTags:['深夜聊天'];save();renderMe();closeModal();showToast('档案已更新');}
 function openModal(h){document.getElementById('modalBody').innerHTML=h;document.getElementById('modalMask').classList.add('show');}
 function closeModal(){stopAll();document.getElementById('modalMask').classList.remove('show');}
 let tT=null;function showToast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2200);}
