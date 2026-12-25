@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Match Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1115;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 顶部栏 */
+    header {
+      padding: 14px 18px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #ff5864, #ff9a5a);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .user-pill {
+      font-size: 13px;
+      color: #cbd5e1;
+      background: rgba(255,255,255,0.08);
+      padding: 6px 12px;
+      border-radius: 999px;
+      max-width: 55%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 卡片区域 */
+    .stage {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      overflow: hidden;
+    }
+    .card {
+      position: absolute;
+      width: calc(100% - 36px);
+      max-width: 380px;
+      height: 100%;
+      max-height: 540px;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      touch-action: none;
+      user-select: none;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    .card.dragging { transition: none; }
+
+    .avatar-bg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 110px;
+      z-index: 0;
+    }
+    .gradient-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0.05) 100%);
+      z-index: 1;
+    }
+
+    /* 滑动印章 */
+    .stamp {
+      position: absolute;
+      top: 28px;
+      padding: 6px 16px;
+      border-radius: 10px;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      border: 4px solid;
+      opacity: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .stamp.like {
+      left: 22px;
+      color: #22c55e;
+      border-color: #22c55e;
+      transform: rotate(-14deg);
+    }
+    .stamp.nope {
+      right: 22px;
+      color: #ef4444;
+      border-color: #ef4444;
+      transform: rotate(14deg);
+    }
+
+    /* 资料文字 */
+    .info {
+      position: relative;
+      z-index: 2;
+      padding: 22px;
+    }
+    .name-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .name { font-size: 26px; font-weight: 800; }
+    .age { font-size: 22px; font-weight: 400; color: #e2e8f0; }
+    .city { font-size: 13px; color: #cbd5e1; margin-bottom: 10px; }
+    .bio { font-size: 15px; line-height: 1.45; color: #f1f5f9; margin-bottom: 12px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.16);
+      backdrop-filter: blur(6px);
+    }
+
+    /* 空状态 */
+    .empty {
+      text-align: center;
+      color: #94a3b8;
+      display: none;
+    }
+    .empty.show { display: block; }
+    .empty p { margin-bottom: 16px; font-size: 15px; }
+    .reload-btn {
+      background: linear-gradient(90deg, #ff5864, #ff9a5a);
+      color: #fff;
+      border: none;
+      padding: 12px 26px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 底部操作按钮 */
+    .actions {
+      padding: 10px 0 24px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      flex-shrink: 0;
+    }
+    .btn {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      border: none;
+      font-size: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: #1b1f27;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+      transition: transform 0.12s ease;
+    }
+    .btn:active { transform: scale(0.9); }
+    .btn-nope { color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+    .btn-like { color: #22c55e; border: 1px solid rgba(34,197,94,0.3); }
+    .btn-reset { width: 46px; height: 46px; font-size: 18px; color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+
+    /* 配对成功弹窗 */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 99;
+      padding: 24px;
+    }
+    .modal.show { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 320px;
+      background: #1b1f27;
+      border-radius: 24px;
+      padding: 28px 22px;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .modal-emoji { font-size: 56px; margin-bottom: 10px; }
+    .modal-title {
+      font-size: 24px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #ff5864, #ff9a5a);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+    .modal-desc { font-size: 14px; color: #cbd5e1; margin-bottom: 20px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">🔥 MatchDemo</div>
+    <div class="user-pill" id="userLabel">访客模式</div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="empty" id="emptyState">
+      <div style="font-size:48px; margin-bottom:10px;">✨</div>
+      <p>演示卡片已经全部滑完啦</p>
+      <button class="reload-btn" onclick="resetCards()">再来一轮</button>
+    </div>
+  </main>
+
+  <div class="actions">
+    <button class="btn btn-nope" onclick="triggerSwipe('left')">✕</button>
+    <button class="btn btn-reset" onclick="resetCards()">↺</button>
+    <button class="btn btn-like" onclick="triggerSwipe('right')">♥</button>
+  </div>
+
+  <div class="modal" id="matchModal">
+    <div class="modal-box">
+      <div class="modal-emoji" id="matchEmoji">🎉</div>
+      <div class="modal-title">配对成功！</div>
+      <div class="modal-desc" id="matchDesc"></div>
+      <button class="reload-btn" onclick="closeModal()">继续探索</button>
+    </div>
+  </div>
+
+  <script>
+    // 初始化 Telegram Mini App
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (user) {
+        const displayName = user.first_name + (user.last_name ? ' ' + user.last_name : '');
+        document.getElementById('userLabel').textContent = '👋 ' + displayName;
+      }
+    }
+
+    function haptic(type) {
+      if (tg && tg.HapticFeedback) {
+        if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
+        else tg.HapticFeedback.impactOccurred('light');
+      }
+    }
+
+    // 演示数据
+    const sampleProfiles = [
+      {
+        name: "May", age: 23, city: "📍 Yangon · 2 km",
+        bio: "Coffee addict, late night chats, looking for chill vibes.",
+        tags: ["咖啡", "音乐", "夜猫子"],
+        emoji: "☕", bg: "linear-gradient(135deg, #6366f1, #a855f7)",
+        willMatch: false
+      },
+      {
+        name: "Lin", age: 25, city: "📍 Yangon · 5 km",
+        bio: "无聊找人聊聊天，平时喜欢打游戏和探店吃好吃的。",
+        tags: ["游戏", "美食", "纯聊天"],
+        emoji: "🎮", bg: "linear-gradient(135deg, #ec4899, #f97316)",
+        willMatch: true
+      },
+      {
+        name: "Hnin", age: 22, city: "📍 Downtown · 3 km",
+        bio: "Rarely online. Say something interesting.",
+        tags: ["高冷", "电影", "摄影"],
+        emoji: "🌙", bg: "linear-gradient(135deg, #0ea5e9, #14b8a6)",
+        willMatch: false
+      },
+      {
+        name: "Chloe", age: 24, city: "📍 Yangon · 1 km",
+        bio: "Looking for new friends to kill boredom. What's your favorite food?",
+        tags: ["美食", "旅行", "随缘"],
+        emoji: "🍜", bg: "linear-gradient(135deg, #f59e0b, #ef4444)",
+        willMatch: true
+      }
+    ];
+
+    const stage = document.getElementById('stage');
+    const emptyState = document.getElementById('emptyState');
+    let cards = [];
+
+    function renderCards() {
+      document.querySelectorAll('.card').forEach(el => el.remove());
+      emptyState.classList.remove('show');
+      cards = [];
+
+      // 倒序插入，让第一个人在最上面
+      [...sampleProfiles].reverse().forEach((p) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="avatar-bg" style="background:${p.bg}">${p.emoji}</div>
+          <div class="gradient-overlay"></div>
+          <div class="stamp like">LIKE</div>
+          <div class="stamp nope">NOPE</div>
+          <div class="info">
+            <div class="name-row">
+              <span class="name">${p.name}</span>
+              <span class="age">${p.age}</span>
+            </div>
+            <div class="city">${p.city}</div>
+            <div class="bio">${p.bio}</div>
+            <div class="tags">${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+          </div>
+        `;
+        card.profileData = p;
+        attachDrag(card);
+        stage.appendChild(card);
+        cards.push(card);
+      });
+    }
+
+    function attachDrag(card) {
+      let startX = 0, startY = 0, currentX = 0, isDragging = false;
+      const likeStamp = card.querySelector('.stamp.like');
+      const nopeStamp = card.querySelector('.stamp.nope');
+
+      card.addEventListener('pointerdown', (e) => {
+        if (card !== cards[cards.length - 1]) return;
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        card.classList.add('dragging');
+        card.setPointerCapture(e.pointerId);
+      });
+
+      card.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        currentX = e.clientX - startX;
+        const currentY = (e.clientY - startY) * 0.25;
+        const rotate = currentX * 0.06;
+        card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)`;
+
+        const ratio = Math.min(Math.abs(currentX) / 90, 1);
+        likeStamp.style.opacity = currentX > 0 ? ratio : 0;
+        nopeStamp.style.opacity = currentX < 0 ? ratio : 0;
+      });
+
+      card.addEventListener('pointerup', () => {
+        if (!isDragging) return;
+        isDragging = false;
+        card.classList.remove('dragging');
+        if (currentX > 90) completeSwipe(card, 'right');
+        else if (currentX < -90) completeSwipe(card, 'left');
+        else {
+          card.style.transform = '';
+          likeStamp.style.opacity = 0;
+          nopeStamp.style.opacity = 0;
+        }
+        currentX = 0;
+      });
+    }
+
+    function triggerSwipe(dir) {
+      const topCard = cards[cards.length - 1];
+      if (!topCard) return;
+      topCard.querySelector(dir === 'right' ? '.stamp.like' : '.stamp.nope').style.opacity = 1;
+      completeSwipe(topCard, dir);
+    }
+
+    function completeSwipe(card, dir) {
+      haptic('light');
+      const flyX = dir === 'right' ? window.innerWidth * 1.2 : -window.innerWidth * 1.2;
+      card.style.transform = `translate(${flyX}px, 40px) rotate(${dir === 'right' ? 25 : -25}deg)`;
+      card.style.opacity = 0;
+      cards.pop();
+
+      if (dir === 'right' && card.profileData.willMatch) {
+        setTimeout(() => showMatch(card.profileData), 220);
+      }
+      setTimeout(() => {
+        card.remove();
+        if (cards.length === 0) emptyState.classList.add('show');
+      }, 260);
+    }
+
+    function showMatch(profile) {
+      haptic('success');
+      document.getElementById('matchEmoji').textContent = profile.emoji;
+      document.getElementById('matchDesc').textContent = `你和 ${profile.name} 互相点了喜欢！正式版接入后端后，这里会直接跳转对方 Telegram 私聊。`;
+      document.getElementById('matchModal').classList.add('show');
+    }
+
+    function closeModal() {
+      document.getElementById('matchModal').classList.remove('show');
+    }
+
+    function resetCards() {
+      haptic('light');
+      renderCards();
+    }
+
+    renderCards();
+  </script>
+</body>
+</html>
