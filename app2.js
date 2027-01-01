@@ -1,5 +1,5 @@
 function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t==='planet'){renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(t==='signals')renderSignals();if(t==='me')renderMe();}
-function setPlanetFilter(f,el){haptic();pFilter=f;document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===f));renderRegion();renderOrbit();}
+function setPlanetFilter(f,el){haptic();pFilter=f==='city'?'city':'all';document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===pFilter));renderRegion();renderOrbit();}
 const renderHeader=()=>document.getElementById('headerMood').textContent=state.profile.mood;
 function renderRegion(){document.getElementById('regionLabel').textContent=state.region;document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
 let _lastOrbitSig='';
@@ -59,7 +59,7 @@ function locateMyCity(){
 function applyCustomRegion(){const v=(document.getElementById('customRegion').value||'').trim();if(!v)return showToast('请输入地区名');applyRegion(v);}
 function applyRegion(city){
   haptic('success');state.region=city;state.profile.city=city;pFilter='city';save();
-  document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f==='city'));
+  document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===pFilter));
   renderRegion();renderOrbit();renderMe();closeModal();showToast('已精准锁定：'+city);
 }
 function fmtGreetTime(iso){
@@ -142,7 +142,8 @@ function renderMe(){
   }
   document.getElementById('meName').innerHTML=esc(p.name)+gTag(p.gender);
   document.getElementById('meMeta').innerHTML=`<span>${esc(p.city)}</span> · 只匹配${esc(p.targetGender||'未设置')}`;
-  document.getElementById('meBio').textContent=p.bio;document.getElementById('meTags').textContent=p.tags.join('  ·  ');
+  const bioEl=document.getElementById('meBio');
+  if(bioEl){bioEl.textContent=p.bio||'';bioEl.style.display=p.bio?'':'none';}
   const greets=state.greets||{received:[],sent:[],exchanged:[]};
   document.getElementById('statHeard').textContent=state.heardBy.length;
   document.getElementById('statResonance').textContent=(greets.received||[]).length;

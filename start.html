@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>SoulSpace</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style1.css?v=20270101g" />
-  <link rel="stylesheet" href="style2.css?v=20270101g" />
+  <link rel="stylesheet" href="style1.css?v=20270101h" />
+  <link rel="stylesheet" href="style2.css?v=20270101h" />
 </head>
 <body>
   <div class="nebula"></div>
@@ -23,9 +23,6 @@
         <div class="tabs-bar">
           <div class="tabs" id="planetTabs">
             <button class="tab-btn active" data-f="all" onclick="setPlanetFilter('all',this)">全部</button>
-            <button class="tab-btn" data-f="city" onclick="setPlanetFilter('city',this)">同城</button>
-            <button class="tab-btn" data-f="night" onclick="setPlanetFilter('night',this)">深夜</button>
-            <button class="tab-btn" data-f="game" onclick="setPlanetFilter('game',this)">搭子</button>
           </div>
           <button class="region-btn" id="regionBtn" onclick="openRegionSheet()">
             <svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
@@ -68,7 +65,6 @@
           <div class="me-name" id="meName">灵魂旅人</div>
           <div class="me-meta" id="meMeta"></div>
           <div class="me-bio" id="meBio"></div>
-          <div class="me-tags" id="meTags"></div>
           <div class="stats-row">
             <button class="stat-btn" onclick="openHeardList()"><div class="stat-num" id="statHeard">0</div><div class="stat-lbl">被听声音</div></button>
             <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statResonance">0</div><div class="stat-lbl">收到爱心</div></button>
@@ -100,12 +96,12 @@
   </div>
   <div class="mask" id="modalMask" onclick="if(event.target===this&&!modalLocked)closeModal()"><div class="sheet" id="modalBody"></div></div>
   <div class="toast" id="toast"></div>
-  <script src="guard.js?v=20270101g"></script>
-  <script src="app1.js?v=20270101g"></script>
-  <script src="app2.js?v=20270101g"></script>
-  <script src="app3.js?v=20270101g"></script>
-  <script src="db.js?v=20270101g"></script>
-  <script src="lang.js?v=20270101g"></script>
+  <script src="guard.js?v=20270101h"></script>
+  <script src="app1.js?v=20270101h"></script>
+  <script src="app2.js?v=20270101h"></script>
+  <script src="app3.js?v=20270101h"></script>
+  <script src="db.js?v=20270101h"></script>
+  <script src="lang.js?v=20270101h"></script>
 
 </body>
 </html>

@@ -14,7 +14,6 @@ const gTag=g=>g==='女生'?'<span class="g-f">♀</span>':g==='男生'?'<span cl
 const PLAY='<svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',STOP_SQ='<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const WH=[8,15,22,12,25,18,10,23,16,20,11,24,19,13,21,15,9,18,14,10],MH=[6,12,16,9,15,11,17,10,14,8,13,7];
 const MOODS=['深夜失眠中','咖啡续命中','戴耳机放空','找人开黑','随便聊聊','有点emo'];
-const ALL_TAGS=['深夜聊天','咖啡控','打游戏','做饭美食','听歌放空','看小说','高冷慢热','不搞套路','同城探店'];
 const AVATARS=['🦊','🐱','🦉','🐳','🐰','🐼','🦋','🌙','🪐'];
 const DEF_BG='linear-gradient(135deg,#134e4a,#1e1b4b)';
 const safeAvatar=a=>AVATARS.includes(a)?a:'🦊';
@@ -27,7 +26,7 @@ const SOULS=[];
 const KEY='soul_space_tg_v7';
 const EMPTY_GREETS=()=>({received:[],sent:[],exchanged:[],dailyUsed:0,dailyLimit:10});
 let state=(()=>{
-  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'喜欢喝咖啡、打游戏，随缘找个同频的人聊聊天。',tags:['深夜聊天','咖啡控','打游戏','不搞套路']},heardBy:[],greets:EMPTY_GREETS()};
+  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'喜欢喝咖啡、打游戏，随缘找个同频的人聊聊天。',tags:[]},heardBy:[],greets:EMPTY_GREETS()};
   try{const r=localStorage.getItem(KEY);if(r){const p=Object.assign(b,JSON.parse(r));delete p.moments;delete p.signals;if(!p.greets||typeof p.greets!=='object')p.greets=EMPTY_GREETS();else{p.greets.received=Array.isArray(p.greets.received)?p.greets.received:[];p.greets.sent=Array.isArray(p.greets.sent)?p.greets.sent:[];p.greets.exchanged=Array.isArray(p.greets.exchanged)?p.greets.exchanged:[];}return p;}const o=localStorage.getItem('soul_space_tg_v6');if(o){const p=JSON.parse(o);if(p.profile){b.profile.name=p.profile.name||tgName;b.profile.avatar=p.profile.avatar||'🦊';b.profile.city=p.profile.city||'仰光';b.profile.bio=p.profile.bio||b.profile.bio;if(p.profile.tags)b.profile.tags=p.profile.tags;b.region=b.profile.city;}}}catch(e){}
   if(tgName!=='灵魂旅人'&&b.profile.name==='灵魂旅人')b.profile.name=tgName;return b;
 })();
@@ -68,8 +67,7 @@ function getPool(){
     const cityList=base.filter(s=>matchCity(s.city,state.region));
     return cityList.length?cityList:base;
   }
-  if(pFilter==='all')return base;
-  return base.filter(s=>s.cats.includes(pFilter));
+  return base;
 }
 let pFilter='all',activeSoul=null,isBlind=false,vTimer=null,vKey=null,rec=null,chunks=[],myUrl=null,myAudio=null,myDur=0,isRec=false,recTs=0,recTick=null,audioCtx=null,analyser=null,matching=false,modalLocked=false,ageModalOpen=false,obGen='',obTgt='',obMan=false,tT=null;
 function pickRecMime(){

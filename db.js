@@ -582,7 +582,7 @@
       city: me.city || state.profile.city,
       mood: me.mood || state.profile.mood,
       bio: me.bio !== undefined && me.bio !== null ? me.bio : state.profile.bio,
-      tags: (Array.isArray(me.tags) && me.tags.length) ? me.tags : state.profile.tags
+      tags: Array.isArray(me.tags) ? me.tags : (Array.isArray(state.profile.tags) ? state.profile.tags : [])
     });
     const myVoicePath = resolveVoicePath(me.voice_path);
     if (myVoicePath) {
@@ -654,12 +654,10 @@
           id: sid, tgId: tid, name: u.name || ('灵魂 ' + String(tid).slice(-4)), gender: u.gender,
           avatar: u.avatar || '🦊', avatarUrl: u.avatar_url || null, bg: pickBg(tid),
           planet: u.mood || '同频灵魂', city: u.city || '仰光',
-          cats: ['night', 'game'],
           sec: u.voice_sec || 6, voiceUrl: signedVoice, voicePath: vPath,
           voiceStatus: u.voice_status || null,
           voiceText: u.bio ? `“${u.bio}”` : '“点上方语音条听听我的声音吧。”',
           quote: u.bio || '随缘找个同频的人聊聊天。',
-          tags: (Array.isArray(u.tags) && u.tags.length) ? u.tags : ['深夜聊天'],
           ice: ['刚听完你的声音，聊聊今天发生了什么？', '嗨，看到你在线，随便聊聊？', '声音很舒服，交个朋友吗？']
         };
         let target;
