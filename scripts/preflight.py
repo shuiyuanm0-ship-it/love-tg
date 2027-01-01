@@ -81,8 +81,10 @@ def check_diag():
             return bool(checks[key])
         v = deep.get(key)
         return bool(v and v.get("ok"))
-    bot_ok = (d.get("bot") or {}).get("username") == BOT_USERNAME or checks.get("bot") is True
-    check("diag: bot 身份", bot_ok, BOT_USERNAME)
+    diag_bot = (d.get("bot") or {}).get("username") or ""
+    check("diag: bot 身份", diag_bot == BOT_USERNAME,
+          diag_bot if diag_bot == BOT_USERNAME
+          else f"期望 {BOT_USERNAME}，网关实际 {diag_bot or '未知'}（AB 需更新 Supabase Secret TELEGRAM_BOT_TOKEN）")
     check("diag: env 注入", sub("env") if "env" in checks else
           all((d.get("env") or {}).get(k, {}).get("present")
               for k in ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]))
