@@ -214,19 +214,25 @@ function toggleSwipeMute(){
   }
 }
 
+function swipeActWrapHtml(btnHtml,label,wrapCls){
+  return `<div class="swipe-act-wrap ${wrapCls}">${btnHtml}<span class="s-lbl">${esc(label)}</span></div>`;
+}
 function renderSwipeHeartBtn(s){
   const gs=getGreetStateForPeer(s&&s.tgId);
   const dis=_swipeLikeInFlight?' disabled':'';
-  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico s-ico-exchanged" aria-hidden="true">${SWIPE_ICO_EXCHANGED}</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
-  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico s-ico-sent" aria-hidden="true">${SWIPE_ICO_SENT}</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
-  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like received" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
-  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
+  if(gs.status==='exchanged'){const lbl=t('greet.exchanged');return swipeActWrapHtml(`<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()" aria-label="${esc(lbl)}"><span class="s-ico s-ico-exchanged" aria-hidden="true">${SWIPE_ICO_EXCHANGED}</span></button>`,lbl,'wrap-like');}
+  if(gs.status==='sent'){const lbl=t('greet.sent');return swipeActWrapHtml(`<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled aria-label="${esc(lbl)}"><span class="s-ico s-ico-sent" aria-hidden="true">${SWIPE_ICO_SENT}</span></button>`,lbl,'wrap-like');}
+  if(gs.status==='received'){const lbl=t('greet.accept_heart');return swipeActWrapHtml(`<button type="button" class="swipe-act-btn swipe-btn-like received" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})" aria-label="${esc(lbl)}"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span></button>`,lbl,'wrap-like');}
+  const lbl=t('swipe.like_btn');
+  return swipeActWrapHtml(`<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)" aria-label="${esc(lbl)}"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span></button>`,lbl,'wrap-like');
 }
 
 function renderSwipeControlsHtml(s){
   const quota=typeof window.formatGreetQuotaText==='function'?window.formatGreetQuotaText():'';
   const quotaHtml=quota?`<div class="swipe-quota-tip" id="swipeQuotaTip">${SWIPE_ICO_QUOTA_HEART}<span class="sq-txt">${esc(quota)}</span></div>`:`<div class="swipe-quota-tip" id="swipeQuotaTip" style="display:none"></div>`;
-  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico s-ico-next" aria-hidden="true">${SWIPE_ICO_NEXT}</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div>${quotaHtml}`;
+  const nextLbl=t('swipe.next_btn');
+  const nextHtml=swipeActWrapHtml(`<button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)" aria-label="${esc(nextLbl)}"><span class="s-ico s-ico-next" aria-hidden="true">${SWIPE_ICO_NEXT}</span></button>`,nextLbl,'wrap-next');
+  return `<div class="swipe-btn-row">${nextHtml}${renderSwipeHeartBtn(s)}</div>${quotaHtml}`;
 }
 
 function formatSwipeBio(s){
