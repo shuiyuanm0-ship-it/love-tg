@@ -128,11 +128,23 @@
     }
   }
 
-  function handleAuthExpired() {
+  // 诊断码：所有登录失败分支都带可截图定位的原因码
+  function diagCode(res) {
+    if (!res) return 'unknown_error';
+    if (res.reason) return String(res.reason);
+    const code = res.error || 'unknown_error';
+    return res.status ? code + '_http_' + res.status : code;
+  }
+
+  function authFailBanner(res) {
+    showTgBanner('登录验证失败，请关闭后重新打开（' + diagCode(res) + '）');
+  }
+
+  function handleAuthExpired(res) {
     if (!isAuthed) return;
     isAuthed = false;
     stopPolling();
-    showTgBanner('登录验证失败，请关闭后重新打开');
+    authFailBanner(res);
   }
 
   /**
@@ -145,7 +157,7 @@
   async function callGateway(action, payload, opts) {
     const options = opts || {};
     if (!initData) {
-      return { ok: false, error: 'no_init_data', status: 0 };
+      return { ok: false, error: 'missing_init_data', status: 0 };
     }
     if (!options.allowUnauthed && !isAuthed) {
       return { ok: false, error: 'not_authed', status: 0 };
@@ -171,33 +183,44 @@
       });
 
       let body = null;
+      let jsonFailed = false;
       try {
         body = await res.json();
       } catch (e) {
         body = null;
+        jsonFailed = true;
       }
 
       if (res.status === 401 || (body && body.error === 'unauthorized')) {
+        const fail = {
+          ok: false,
+          error: 'unauthorized',
+          reason: (body && body.reason) || (jsonFailed ? 'bad_response_http_401' : 'unauthorized_http_401'),
+          status: 401
+        };
         if (!options.allowUnauthed) {
-          handleAuthExpired();
+          handleAuthExpired(fail);
         }
-        return { ok: false, error: 'unauthorized', reason: body && body.reason, status: 401 };
+        return fail;
       }
 
       if (!res.ok || !body || body.ok !== true) {
-        const errCode = (body && typeof body.error === 'string') ? body.error : 'request_failed';
+        const errCode = (body && typeof body.error === 'string')
+          ? body.error
+          : (jsonFailed ? 'bad_response' : 'request_failed');
         const reason = body && typeof body.reason === 'string' ? body.reason : undefined;
+        const fail = { ok: false, error: errCode, reason, status: res.status };
         if (!options.silent) {
-          showToast(formatGatewayError(action, errCode, reason));
+          showToast(formatGatewayError(action, errCode, reason) + '（' + diagCode(fail) + '）');
         }
-        return { ok: false, error: errCode, reason, status: res.status };
+        return fail;
       }
 
       return { ok: true, data: body.data, status: res.status };
     } catch (e) {
       const errCode = (e && e.name === 'AbortError') ? 'timeout' : 'network_error';
       if (!options.silent) {
-        showToast(formatGatewayError(action, errCode));
+        showToast(formatGatewayError(action, errCode) + '（' + errCode + '）');
       }
       return { ok: false, error: errCode, status: 0 };
     } finally {
@@ -854,12 +877,12 @@
   // 启动验活流程：无 initData -> 降级预览；有 initData -> get_me 验活（返回 null 也算鉴权成功）
   (async function bootstrap() {
     if (!initData) {
-      showTgBanner('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      showTgBanner('请在 Telegram 里打开 SoulSpace 才能使用完整功能（missing_init_data）');
       return;
     }
     const res = await callGateway('get_me', {}, { allowUnauthed: true, silent: true });
     if (!res.ok) {
-      showTgBanner('登录验证失败，请关闭后重新打开' + (res.reason ? '（' + res.reason + '）' : ''));
+      authFailBanner(res);
       return;
     }
     isAuthed = true;
