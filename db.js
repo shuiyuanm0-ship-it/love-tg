@@ -4,7 +4,7 @@
   const GATEWAY_URL = SB_URL + '/functions/v1/telegram-api';
   const REQUEST_TIMEOUT_MS = 10000;
   const VOICE_SIGN_TTL_SEC = 3600;
-  const SIGNAL_POLL_MS = 5000;
+  const GREET_POLL_MS = 5000;
   const LISTEN_POLL_MS = 15000;
   const POOL_POLL_MS = 15000;
   const POOL_MIN_INTERVAL_MS = 3000;
@@ -47,18 +47,20 @@
     : parseTgIdFromInitData(initData);
 
   let isAuthed = false;
-  let signalPollTimer = null;
+  let greetPollTimer = null;
   let listenPollTimer = null;
   let poolPollTimer = null;
-  let signalPollInFlight = false;
+  let greetPollInFlight = false;
   let listenPollInFlight = false;
   let poolPollInFlight = false;
   let lastPoolFetchAt = 0;
-  let signalFailStreak = 0;
-  let signalFailNotified = false;
+  let greetFailStreak = 0;
+  let greetFailNotified = false;
   let listenFailStreak = 0;
   let listenFailNotified = false;
-  let lastIncomingSignalCount = null;
+  let knownReceivedIds = null;
+  let knownExchangedIds = null;
+  const selfAcceptedGreetIds = new Set();
   let lastListenCount = null;
   let poolLoadedOnce = false;
 
@@ -96,9 +98,9 @@
     get_me: '获取个人档案失败，请稍后重试',
     save_profile: '档案同步失败，请稍后重试',
     get_pool: '加载匹配池失败，请稍后重试',
-    send_signal: '信号发送失败，请稍后重试',
-    get_signals: '消息加载失败',
-    mark_read: '已读状态同步失败',
+    send_greet: '爱心发送失败，请稍后重试',
+    list_greets: '爱心列表加载失败',
+    respond_greet: '操作失败，请稍后重试',
     record_listen: '收听记录同步失败',
     get_listens: '听众记录加载失败',
     report: '举报提交失败，请稍后重试',
@@ -106,6 +108,7 @@
     unblock: '取消拉黑失败，请稍后重试',
     get_blocks: '拉黑名单加载失败',
     create_voice_upload: '获取语音上传链接失败，请稍后重试',
+    create_avatar_upload: '获取头像上传链接失败，请稍后重试',
     sign_voices: '语音播放链接获取失败'
   };
 
@@ -122,12 +125,19 @@
       case 'target_unavailable': return '对方当前不可用或已离开';
       case 'invalid_audio_type': return '不支持的音频格式，请重新录制';
       case 'invalid_voice_path': return '语音文件路径无效，请重新录制';
+      case 'invalid_image_type': return '不支持的图片格式，请重新选择';
+      case 'invalid_avatar_path': return '头像路径无效，请重新上传';
       case 'invalid_content': return '消息内容长度不合法';
       case 'invalid_name': return '昵称长度不合法（1~32字）';
       case 'invalid_city': return '地区名称不合法';
       case 'invalid_bio': return '简介过长（最多200字）';
       case 'invalid_tags': return '兴趣标签格式有误（最多4个）';
       case 'invalid_reason': return '举报原因无效';
+      case 'daily_greet_limit': return '今日爱心次数已达上限（10次），明天再来吧';
+      case 'already_greeted': return '你已经向对方发送过爱心啦';
+      case 'greet_not_found': return '该爱心记录不存在';
+      case 'greet_already_responded': return '这条爱心已经处理过了';
+      case 'forbidden': return '无权执行该操作';
       default:
         return ACTION_ERROR_FALLBACKS[action] || '请求失败，请稍后重试';
     }
@@ -358,15 +368,12 @@
         SOULS.splice(i, 1);
       }
     }
-    state.signals = state.signals.filter(s => {
-      const tid = Number(s && s.tgId);
-      if (Number.isFinite(tid) && blockedIds.has(tid)) return false;
-      if (s && typeof s.soulId === 'string') {
-        const m = s.soulId.match(/^tg_(\d+)$/);
-        if (m && blockedIds.has(Number(m[1]))) return false;
-      }
-      return true;
-    });
+    if (state.greets) {
+      const keepPeer = g => !(g && g.peer && Number.isFinite(Number(g.peer.tg_id)) && blockedIds.has(Number(g.peer.tg_id)));
+      if (Array.isArray(state.greets.received)) state.greets.received = state.greets.received.filter(keepPeer);
+      if (Array.isArray(state.greets.sent)) state.greets.sent = state.greets.sent.filter(keepPeer);
+      if (Array.isArray(state.greets.exchanged)) state.greets.exchanged = state.greets.exchanged.filter(keepPeer);
+    }
     if (Array.isArray(state.heardBy)) {
       state.heardBy = state.heardBy.filter(h => {
         const tid = Number(h && h.tgId);
@@ -452,15 +459,16 @@
     await callGateway('unblock', { target_tg_id: id });
   };
 
-  async function syncProfile() {
+  async function syncProfile(opts) {
     if (!isAuthed || !state.setupDone || !state.profile.gender || !state.profile.targetGender) return null;
+    const options = opts || {};
     const p = state.profile;
     const rawVoicePath = resolveVoicePath(cloudVoiceUrl);
     const voicePath = isOwnValidVoicePath(rawVoicePath) ? rawVoicePath : null;
     const voiceSec = voicePath ? Math.min(60, Math.max(0, Math.round(myDur || 0))) : 0;
     const tags = Array.isArray(p.tags) ? p.tags.slice(0, 4) : [];
 
-    const res = await callGateway('save_profile', {
+    const payload = {
       name: (p.name || '灵魂旅人').slice(0, 32),
       avatar: p.avatar || '🦊',
       gender: p.gender,
@@ -471,14 +479,65 @@
       tags,
       voice_path: voicePath,
       voice_sec: voiceSec
-    });
+    };
+    if (options.clearAvatar) {
+      payload.avatar_path = null;
+    } else if (options.avatarPath) {
+      payload.avatar_path = options.avatarPath;
+      payload.avatar_updated = true;
+    }
+
+    const res = await callGateway('save_profile', payload);
     if (res.ok && res.data && res.data.tg_id != null) {
       const tid = Number(res.data.tg_id);
       if (Number.isFinite(tid) && tid > 0) myTgId = tid;
+      state.profile.avatarPath = res.data.avatar_path || '';
+      state.profile.avatarStatus = res.data.avatar_status || 'none';
+      if (res.data.avatar_url) {
+        state.profile.avatarUrl = res.data.avatar_url;
+      } else if (!res.data.avatar_path || res.data.avatar_status === 'none' || res.data.avatar_status === 'rejected') {
+        state.profile.avatarUrl = '';
+      }
+      save();
+      renderMe();
       return res.data;
     }
     return null;
   }
+
+  window.ssUploadAvatar = async function(blob, localPreviewUrl) {
+    if (!isAuthed) {
+      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      return { ok: false };
+    }
+    showToast('正在上传头像...');
+    const upRes = await callGateway('create_avatar_upload', { mime: 'image/jpeg', ext: 'jpg' });
+    if (!upRes.ok || !upRes.data || !upRes.data.signedUrl || !upRes.data.path) {
+      return { ok: false };
+    }
+    try {
+      const putRes = await fetch(upRes.data.signedUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/jpeg' },
+        body: blob
+      });
+      if (!putRes.ok) {
+        showToast('头像上传失败，请稍后重试');
+        return { ok: false };
+      }
+    } catch (e) {
+      showToast('头像上传失败，请稍后重试');
+      return { ok: false };
+    }
+    state.profile.avatarPath = upRes.data.path;
+    state.profile.avatarStatus = 'pending';
+    if (localPreviewUrl) state.profile.avatarUrl = localPreviewUrl;
+    const saved = await syncProfile({ avatarPath: upRes.data.path });
+    if (!saved) return { ok: false };
+    haptic('success');
+    showToast('头像已上传，审核通过后他人可见');
+    return { ok: true, data: saved };
+  };
 
   function applyMeProfile(me) {
     if (!me) return null;
@@ -490,6 +549,9 @@
     Object.assign(state.profile, {
       name: me.name || state.profile.name,
       avatar: me.avatar || state.profile.avatar,
+      avatarPath: me.avatar_path || '',
+      avatarStatus: me.avatar_status || 'none',
+      avatarUrl: me.avatar_url || '',
       gender: me.gender || state.profile.gender,
       targetGender: me.target_gender || state.profile.targetGender,
       city: me.city || state.profile.city,
@@ -565,7 +627,7 @@
           : null;
         const soulObj = {
           id: sid, tgId: tid, name: u.name || ('灵魂 ' + String(tid).slice(-4)), gender: u.gender,
-          avatar: u.avatar || '🦊', bg: pickBg(tid),
+          avatar: u.avatar || '🦊', avatarUrl: u.avatar_url || null, bg: pickBg(tid),
           planet: u.mood || '同频灵魂', city: u.city || '仰光',
           cats: ['night', 'game'],
           sec: u.voice_sec || 6, voiceUrl: signedVoice, voicePath: vPath,
@@ -591,15 +653,19 @@
       poolLoadedOnce = true;
 
       let stateChanged = false;
-      if (Array.isArray(state.signals)) {
-        state.signals.forEach(sig => {
-          if (!sig) return;
-          const tid = Number(sig.tgId);
-          const soul = Number.isFinite(tid) ? byTgId.get(tid) : SOULS.find(x => x.id === sig.soulId);
-          if (!soul) return;
-          if (soul.name && sig.name !== soul.name) { sig.name = soul.name; stateChanged = true; }
-          if (soul.avatar && sig.avatar !== soul.avatar) { sig.avatar = soul.avatar; stateChanged = true; }
-          if (soul.city && sig.planet !== soul.city) { sig.planet = soul.city; stateChanged = true; }
+      if (state.greets) {
+        ['received', 'sent', 'exchanged'].forEach(key => {
+          const list = state.greets[key];
+          if (!Array.isArray(list)) return;
+          list.forEach(g => {
+            if (!g || !g.peer) return;
+            const soul = byTgId.get(Number(g.peer.tg_id));
+            if (!soul) return;
+            if (soul.name && g.peer.name !== soul.name) { g.peer.name = soul.name; stateChanged = true; }
+            if (soul.avatar && g.peer.avatar !== soul.avatar) { g.peer.avatar = soul.avatar; stateChanged = true; }
+            if (soul.avatarUrl !== undefined && g.peer.avatar_url !== soul.avatarUrl) { g.peer.avatar_url = soul.avatarUrl; stateChanged = true; }
+            if (soul.city && g.peer.city !== soul.city) { g.peer.city = soul.city; stateChanged = true; }
+          });
         });
       }
       if (Array.isArray(state.heardBy)) {
@@ -609,6 +675,7 @@
           if (!soul) return;
           if (soul.name && h.name !== soul.name) { h.name = soul.name; stateChanged = true; }
           if (soul.avatar && h.avatar !== soul.avatar) { h.avatar = soul.avatar; stateChanged = true; }
+          if (soul.avatarUrl !== undefined && h.avatarUrl !== soul.avatarUrl) { h.avatarUrl = soul.avatarUrl; stateChanged = true; }
         });
       }
       if (stateChanged) save();
@@ -658,6 +725,7 @@
           tgId: r.listener_tg_id,
           name: r.name || '神秘灵魂',
           avatar: r.avatar || '🦊',
+          avatarUrl: r.avatar_url || null,
           bg: pickBg(r.listener_tg_id),
           time: new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }));
@@ -674,92 +742,128 @@
     }
   }
 
-  async function refreshSignals(isPoll) {
+  function enrichGreetPeer(g) {
+    if (!g || !g.peer) return g;
+    const pid = Number(g.peer.tg_id);
+    return {
+      ...g,
+      peer: {
+        ...g.peer,
+        bg: pickBg(pid)
+      }
+    };
+  }
+
+  async function refreshGreets(isPoll) {
     if (!isAuthed) return;
-    if (isPoll && signalPollInFlight) return;
-    if (isPoll) signalPollInFlight = true;
+    if (isPoll && greetPollInFlight) return;
+    if (isPoll) greetPollInFlight = true;
     try {
-      const res = await callGateway('get_signals', { limit: 100 }, { silent: !!isPoll });
+      const res = await callGateway('list_greets', {}, { silent: !!isPoll });
       if (!res.ok) {
         if (isPoll) {
-          signalFailStreak += 1;
-          if (signalFailStreak >= POLL_FAIL_ALERT_THRESHOLD && !signalFailNotified) {
-            signalFailNotified = true;
-            showToast('网络连接不稳定，消息刷新暂时中断');
+          greetFailStreak += 1;
+          if (greetFailStreak >= POLL_FAIL_ALERT_THRESHOLD && !greetFailNotified) {
+            greetFailNotified = true;
+            showToast('网络连接不稳定，爱心刷新暂时中断');
           }
         }
         return;
       }
-      signalFailStreak = 0;
-      signalFailNotified = false;
+      greetFailStreak = 0;
+      greetFailNotified = false;
 
-      const data = Array.isArray(res.data) ? res.data : [];
-      purgeBlockedFromMemory();
+      const d = res.data || {};
+      const notBlocked = g => !(g && g.peer && blockedIds.has(Number(g.peer.tg_id)));
+      const received = (Array.isArray(d.received) ? d.received : []).filter(notBlocked).map(enrichGreetPeer);
+      const sent = (Array.isArray(d.sent) ? d.sent : []).filter(notBlocked).map(enrichGreetPeer);
+      const exchanged = (Array.isArray(d.exchanged) ? d.exchanged : []).filter(notBlocked).map(enrichGreetPeer);
 
-      let incomingCount = 0;
-      const map = {};
-      data.forEach(s => {
-        if (!s) return;
-        const senderId = Number(s.sender_tg_id);
-        const receiverId = Number(s.receiver_tg_id);
-        const isOut = myTgId != null && senderId === myTgId;
-        const peerId = (s.peer && s.peer.tg_id != null)
-          ? Number(s.peer.tg_id)
-          : (isOut ? receiverId : senderId);
-        if (!Number.isFinite(peerId) || blockedIds.has(peerId)) return;
+      const nextReceivedIds = new Set(received.map(g => Number(g.id)));
+      const nextExchangedIds = new Set(exchanged.map(g => Number(g.id)));
 
-        if (!isOut) incomingCount += 1;
-
-        if (!map[peerId]) {
-          const peerInfo = s.peer || null;
-          const soulPeer = SOULS.find(x => Number(x.tgId) === peerId);
-          if (soulPeer && peerInfo) {
-            let soulUpdated = false;
-            if (peerInfo.name && soulPeer.name !== peerInfo.name) { soulPeer.name = peerInfo.name; soulUpdated = true; }
-            if (peerInfo.avatar && soulPeer.avatar !== peerInfo.avatar) { soulPeer.avatar = peerInfo.avatar; soulUpdated = true; }
-            if (soulUpdated) scheduleOrbitRender();
-          }
-          map[peerId] = {
-            id: 'csig_' + peerId,
-            soulId: 'tg_' + peerId,
-            tgId: peerId,
-            name: (peerInfo && peerInfo.name) || (soulPeer && soulPeer.name) || ('灵魂 ' + String(peerId).slice(-4)),
-            avatar: (peerInfo && peerInfo.avatar) || (soulPeer && soulPeer.avatar) || '🦊',
-            bg: pickBg(peerId),
-            planet: (peerInfo && peerInfo.city) || (soulPeer && soulPeer.city) || '同频信号',
-            time: new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            unread: false,
-            messages: []
-          };
+      if (isPoll && knownReceivedIds !== null && knownExchangedIds !== null) {
+        let hasNewReceived = false;
+        for (const id of nextReceivedIds) {
+          if (!knownReceivedIds.has(id)) { hasNewReceived = true; break; }
         }
-        map[peerId].messages.push({ from: isOut ? 'out' : 'in', text: s.content });
-        map[peerId].time = new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        if (!isOut && !s.is_read) map[peerId].unread = true;
-      });
-
-      if (isPoll && lastIncomingSignalCount !== null && incomingCount > lastIncomingSignalCount) {
-        showToast('收到一条新的同频信号');
+        let hasNewExchanged = false;
+        for (const id of nextExchangedIds) {
+          if (!knownExchangedIds.has(id) && !selfAcceptedGreetIds.has(id)) {
+            hasNewExchanged = true; break;
+          }
+        }
+        if (hasNewExchanged) {
+          showToast('对方同意了你的爱心，已交换账号 🎉');
+        } else if (hasNewReceived) {
+          showToast('收到一颗新的爱心 ❤️');
+        }
       }
-      lastIncomingSignalCount = incomingCount;
 
-      const sigList = Object.values(map);
-      if (sigList.length) {
-        sigList.forEach(sig => {
-          const idx = state.signals.findIndex(x => x.id === sig.id);
-          if (idx >= 0) state.signals[idx] = sig;
-          else state.signals.unshift(sig);
-        });
-      }
+      knownReceivedIds = nextReceivedIds;
+      knownExchangedIds = nextExchangedIds;
+
+      state.greets = {
+        received,
+        sent,
+        exchanged,
+        dailyUsed: Number(d.daily_used) || 0,
+        dailyLimit: Number(d.daily_limit) || 10
+      };
       save(); renderSignals(); renderMe();
     } finally {
-      if (isPoll) signalPollInFlight = false;
+      if (isPoll) greetPollInFlight = false;
     }
   }
 
+  window.ssSendGreet = async function(soul) {
+    if (!isAuthed || !soul || !soul.tgId) {
+      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      return false;
+    }
+    const res = await callGateway('send_greet', { target_tg_id: Number(soul.tgId) }, { silent: true });
+    if (!res.ok) {
+      if (res.error === 'daily_greet_limit' || res.error === 'already_greeted') {
+        showToast(formatGatewayError('send_greet', res.error, res.reason));
+      } else {
+        showToast(formatGatewayError('send_greet', res.error, res.reason) + '（' + diagCode(res) + '）');
+      }
+      return false;
+    }
+    haptic('success');
+    showToast('已发送爱心，等待对方同意');
+    await refreshGreets(false);
+    return true;
+  };
+
+  window.ssRespondGreet = async function(greetId, decision) {
+    if (!isAuthed) {
+      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      return false;
+    }
+    const gid = Number(greetId);
+    const res = await callGateway('respond_greet', { greet_id: gid, decision });
+    if (!res.ok) return false;
+    haptic('success');
+    if (decision === 'accept') {
+      selfAcceptedGreetIds.add(gid);
+      const uname = res.data && typeof res.data.tg_username === 'string' ? res.data.tg_username.trim() : '';
+      if (uname) {
+        showToast('已同意并交换账号');
+      } else {
+        showToast('已同意爱心，对方暂未设置 Telegram 用户名');
+      }
+    } else {
+      showToast('已拒绝该爱心');
+    }
+    await refreshGreets(false);
+    return true;
+  };
+
   function stopPolling() {
-    if (signalPollTimer) {
-      clearInterval(signalPollTimer);
-      signalPollTimer = null;
+    if (greetPollTimer) {
+      clearInterval(greetPollTimer);
+      greetPollTimer = null;
     }
     if (listenPollTimer) {
       clearInterval(listenPollTimer);
@@ -774,9 +878,9 @@
   function startPolling() {
     stopPolling();
     if (!isAuthed || document.hidden) return;
-    signalPollTimer = setInterval(() => {
-      if (!document.hidden && isAuthed) refreshSignals(true);
-    }, SIGNAL_POLL_MS);
+    greetPollTimer = setInterval(() => {
+      if (!document.hidden && isAuthed) refreshGreets(true);
+    }, GREET_POLL_MS);
     listenPollTimer = setInterval(() => {
       if (!document.hidden && isAuthed) refreshListens(true);
     }, LISTEN_POLL_MS);
@@ -789,7 +893,7 @@
     if (document.hidden) {
       stopPolling();
     } else if (isAuthed) {
-      refreshSignals(true);
+      refreshGreets(true);
       refreshListens(true);
       refreshPool({ isPoll: true, silent: true, force: true });
       startPolling();
@@ -810,7 +914,7 @@
     await syncBlocksFromCloud();
     await loadPoolAndVoices(myVoicePath);
     await refreshListens(false);
-    await refreshSignals(false);
+    await refreshGreets(false);
 
     renderHeader(); renderRegion(); renderOrbit(); renderSignals(); renderMe();
     startPolling();
@@ -827,7 +931,12 @@
   };
 
   const _saveEdit = window.saveEdit;
-  window.saveEdit = function() { _saveEdit(); syncProfile(); };
+  window.saveEdit = function() {
+    _saveEdit();
+    const clearAvatar = !!window._ssClearAvatarPending;
+    window._ssClearAvatarPending = false;
+    syncProfile(clearAvatar ? { clearAvatar: true } : undefined);
+  };
 
   const _applyRegion = window.applyRegion;
   window.applyRegion = function(c) { _applyRegion(c); syncProfile(); };
@@ -846,31 +955,6 @@
     playVoice('s_' + activeSoul.id, el, activeSoul.sec, cap, url);
     if (!isAuthed || !activeSoul.tgId) return;
     callGateway('record_listen', { target_tg_id: Number(activeSoul.tgId) });
-  };
-
-  const _finishGreet = window.finishGreet;
-  window.finishGreet = function(text) {
-    const peer = activeSoul;
-    _finishGreet(text);
-    if (!isAuthed || !peer || !peer.tgId) return;
-    callGateway('send_signal', { target_tg_id: Number(peer.tgId), content: text });
-  };
-
-  const _sendReply = window.sendReply;
-  window.sendReply = function(id) {
-    const inp = document.getElementById('replyInput'), txt = inp ? inp.value.trim() : '';
-    const sig = state.signals.find(x => x.id === id);
-    _sendReply(id);
-    if (!isAuthed || !txt || !sig || !sig.tgId) return;
-    callGateway('send_signal', { target_tg_id: Number(sig.tgId), content: txt });
-  };
-
-  const _openSignalChat = window.openSignalChat;
-  window.openSignalChat = function(id) {
-    const sig = state.signals.find(x => x.id === id);
-    _openSignalChat(id);
-    if (!isAuthed || !sig || !sig.tgId) return;
-    callGateway('mark_read', { sender_tg_id: Number(sig.tgId) });
   };
 
   const _submitReport = window.submitReport;

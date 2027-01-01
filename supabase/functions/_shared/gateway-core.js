@@ -5,6 +5,11 @@ export const ALLOWED_ORIGIN = "https://shuiyuanm0-ship-it.github.io";
 export const MAX_INIT_DATA_BYTES = 16 * 1024;
 export const MAX_BODY_BYTES = 32 * 1024;
 export const VOICE_SIGN_TTL_SEC = 3600;
+export const AVATAR_SIGN_TTL_SEC = 3600;
+export const DAILY_GREET_LIMIT = 10;
+// 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
+export const GREET_TZ_NAME = "Asia/Yangon";
+export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
 
 const ALLOWED_GENDERS = new Set(["男生", "女生"]);
 const ALLOWED_AVATARS = new Set(["🦊", "🐱", "🦉", "🐳", "🐰", "🐼", "🦋", "🌙", "🪐"]);
@@ -25,12 +30,20 @@ const AUDIO_MIME_TO_EXT = {
 };
 const ALLOWED_AUDIO_EXTS = new Set(["m4a", "webm", "ogg", "mp3"]);
 
+const IMAGE_MIME_TO_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const ALLOWED_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
+
 const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
+const AVATAR_PATH_RE = /^(\d+)\/avatar\.(jpg|jpeg|png|webp)$/;
 
 const ME_SELECT_COLS =
-  "tg_id,name,avatar,gender,target_gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
+  "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
 const POOL_SELECT_COLS =
-  "tg_id,name,avatar,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";
+  "tg_id,name,avatar,avatar_path,avatar_status,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";
 
 // 每 tg_id 每 action 的默认限频配置（窗口 60 秒）
 // 注意：Edge Function 运行在无状态 isolate 中，冷启动或实例回收时内存计数会清零，
@@ -49,7 +62,11 @@ export const DEFAULT_RATE_LIMITS = {
   unblock: { max: 30, windowMs: 60_000 },
   get_blocks: { max: 60, windowMs: 60_000 },
   create_voice_upload: { max: 10, windowMs: 60_000 },
+  create_avatar_upload: { max: 10, windowMs: 60_000 },
   sign_voices: { max: 60, windowMs: 60_000 },
+  send_greet: { max: 20, windowMs: 60_000 },
+  list_greets: { max: 60, windowMs: 60_000 },
+  respond_greet: { max: 30, windowMs: 60_000 },
 };
 
 const textEncoder = new TextEncoder();
@@ -88,12 +105,103 @@ function parseVoicePath(path) {
   return { path, ownerId };
 }
 
+function parseAvatarPath(path) {
+  if (typeof path !== "string" || path.length === 0 || path.length > 128) {
+    return null;
+  }
+  if (path.includes("..") || path.includes("\\")) {
+    return null;
+  }
+  const m = AVATAR_PATH_RE.exec(path);
+  if (!m) return null;
+  const ownerId = Number(m[1]);
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0) return null;
+  return { path, ownerId };
+}
+
+async function signAvatarPaths(storage, paths) {
+  const urls = {};
+  if (!storage || typeof storage.from !== "function" || !Array.isArray(paths) || paths.length === 0) {
+    return urls;
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const p of paths) {
+    if (typeof p === "string" && p.length > 0 && !seen.has(p)) {
+      seen.add(p);
+      unique.push(p);
+    }
+  }
+  if (unique.length === 0) return urls;
+  const bucket = storage.from("avatars");
+  if (!bucket) return urls;
+  if (typeof bucket.createSignedUrls === "function") {
+    const { data, error } = await bucket.createSignedUrls(
+      unique,
+      AVATAR_SIGN_TTL_SEC,
+    );
+    if (!error && Array.isArray(data)) {
+      for (const item of data) {
+        if (item && item.path && item.signedUrl && !item.error) {
+          urls[item.path] = item.signedUrl;
+        }
+      }
+    }
+  } else if (typeof bucket.createSignedUrl === "function") {
+    for (const p of unique) {
+      const { data, error } = await bucket.createSignedUrl(
+        p,
+        AVATAR_SIGN_TTL_SEC,
+      );
+      if (!error && data && data.signedUrl) {
+        urls[p] = data.signedUrl;
+      }
+    }
+  }
+  return urls;
+}
+
 function okResult(data, status = 200) {
   return { status, body: { ok: true, data } };
 }
 
 function errResult(error, status = 400) {
   return { status, body: { ok: false, error } };
+}
+
+function getGreetDayStartIso(nowMs) {
+  const shifted = new Date(nowMs + GREET_TZ_OFFSET_MS);
+  const utcDayStartMs = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  return new Date(utcDayStartMs - GREET_TZ_OFFSET_MS).toISOString();
+}
+
+function formatPublicPeer(p, fallbackId, includeUsername = false, avatarUrlMap = null) {
+  const approved = Boolean(p && p.voice_status === "approved" && p.voice_path);
+  const avatarApproved = Boolean(p && p.avatar_status === "approved" && p.avatar_path);
+  const base = {
+    tg_id: p ? p.tg_id : fallbackId,
+    name: (p && p.name) || "神秘灵魂",
+    avatar: (p && p.avatar) || "🦊",
+    avatar_url: avatarApproved && avatarUrlMap ? avatarUrlMap[p.avatar_path] || null : null,
+    gender: (p && p.gender) || "",
+    city: (p && p.city) || "",
+    mood: (p && p.mood) || "",
+    bio: (p && p.bio) || "",
+    tags: p && Array.isArray(p.tags) ? p.tags : [],
+    voice_path: approved ? p.voice_path : null,
+    voice_sec: approved ? p.voice_sec || 0 : 0,
+  };
+  if (includeUsername) {
+    const rawU =
+      p && typeof p.tg_username === "string" ? p.tg_username.trim() : "";
+    const clean = rawU.replace(/^@+/, "");
+    base.tg_username = clean || null;
+  }
+  return base;
 }
 
 /**
@@ -203,7 +311,16 @@ export function createGatewayHandler(deps) {
           .eq("tg_id", tgId)
           .maybeSingle();
         if (error) throw new Error("db_get_me_failed");
-        return okResult(data || null);
+        if (!data) return okResult(null);
+        let avatarUrl = null;
+        if (
+          data.avatar_path &&
+          (data.avatar_status === "pending" || data.avatar_status === "approved")
+        ) {
+          const signed = await signAvatarPaths(storage, [data.avatar_path]);
+          avatarUrl = signed[data.avatar_path] || null;
+        }
+        return okResult({ ...data, avatar_url: avatarUrl });
       }
 
       case "save_profile": {
@@ -307,10 +424,10 @@ export function createGatewayHandler(deps) {
         }
         const voiceSec = voicePath ? rawVoiceSec : 0;
 
-        // 读取旧档案，禁止客户端篡改 voice_status / account_status
+        // 读取旧档案，禁止客户端篡改 voice_status / avatar_status / account_status
         const { data: existing, error: exErr } = await db
           .from("soul_profiles")
-          .select("tg_id,voice_path,voice_status,account_status")
+          .select("tg_id,voice_path,voice_status,avatar_path,avatar_status,account_status")
           .eq("tg_id", tgId)
           .maybeSingle();
         if (exErr) throw new Error("db_save_profile_read_failed");
@@ -329,6 +446,33 @@ export function createGatewayHandler(deps) {
         } else {
           voiceStatus = voicePath ? "pending" : "none";
         }
+
+        let avatarPath = existing ? existing.avatar_path || null : null;
+        let avatarStatus = existing ? existing.avatar_status || "none" : "none";
+        if (payload.avatar_path !== undefined) {
+          if (payload.avatar_path === null || payload.avatar_path === "") {
+            avatarPath = null;
+            avatarStatus = "none";
+          } else {
+            const parsedAv = parseAvatarPath(payload.avatar_path);
+            if (!parsedAv || parsedAv.ownerId !== tgId) {
+              return errResult("invalid_avatar_path", 400);
+            }
+            avatarPath = parsedAv.path;
+            if (
+              !existing ||
+              avatarPath !== existing.avatar_path ||
+              payload.avatar_updated === true ||
+              existing.avatar_status === "none" ||
+              existing.avatar_status === "rejected"
+            ) {
+              avatarStatus = "pending";
+            } else {
+              avatarStatus = existing.avatar_status;
+            }
+          }
+        }
+
         const accountStatus = existing ? existing.account_status : "active";
 
         // tg_username 严格取验签后的 Telegram user，不信任客户端 payload
@@ -342,6 +486,8 @@ export function createGatewayHandler(deps) {
           tg_username: tgUsername,
           name,
           avatar,
+          avatar_path: avatarPath,
+          avatar_status: avatarStatus,
           gender,
           target_gender: targetGender,
           city,
@@ -363,7 +509,16 @@ export function createGatewayHandler(deps) {
           .maybeSingle();
         if (saveErr) throw new Error("db_save_profile_write_failed");
 
-        return okResult(saved);
+        if (!saved) return okResult(null);
+        let savedAvatarUrl = null;
+        if (
+          saved.avatar_path &&
+          (saved.avatar_status === "pending" || saved.avatar_status === "approved")
+        ) {
+          const signed = await signAvatarPaths(storage, [saved.avatar_path]);
+          savedAvatarUrl = signed[saved.avatar_path] || null;
+        }
+        return okResult({ ...saved, avatar_url: savedAvatarUrl });
       }
 
       case "get_pool": {
@@ -403,27 +558,38 @@ export function createGatewayHandler(deps) {
           .limit(fetchLimit);
         if (error) throw new Error("db_get_pool_failed");
 
-        const items = [];
+        const visibleRows = [];
+        const approvedAvatarPaths = [];
         if (Array.isArray(data)) {
           for (const u of data) {
             if (blocked.has(Number(u.tg_id))) continue;
-            const approved = u.voice_status === "approved" && Boolean(u.voice_path);
-            items.push({
-              tg_id: u.tg_id,
-              name: u.name,
-              avatar: u.avatar,
-              gender: u.gender,
-              city: u.city,
-              mood: u.mood,
-              bio: u.bio,
-              tags: Array.isArray(u.tags) ? u.tags : [],
-              voice_path: approved ? u.voice_path : null,
-              voice_sec: approved ? u.voice_sec || 0 : 0,
-              last_active_at: u.last_active_at,
-            });
-            if (items.length >= limit) break;
+            visibleRows.push(u);
+            if (u.avatar_status === "approved" && u.avatar_path) {
+              approvedAvatarPaths.push(u.avatar_path);
+            }
+            if (visibleRows.length >= limit) break;
           }
         }
+        const avatarUrls = await signAvatarPaths(storage, approvedAvatarPaths);
+        const items = visibleRows.map((u) => {
+          const approved = u.voice_status === "approved" && Boolean(u.voice_path);
+          const avatarApproved =
+            u.avatar_status === "approved" && Boolean(u.avatar_path);
+          return {
+            tg_id: u.tg_id,
+            name: u.name,
+            avatar: u.avatar,
+            avatar_url: avatarApproved ? avatarUrls[u.avatar_path] || null : null,
+            gender: u.gender,
+            city: u.city,
+            mood: u.mood,
+            bio: u.bio,
+            tags: Array.isArray(u.tags) ? u.tags : [],
+            voice_path: approved ? u.voice_path : null,
+            voice_sec: approved ? u.voice_sec || 0 : 0,
+            last_active_at: u.last_active_at,
+          };
+        });
         return okResult(items);
       }
 
@@ -645,26 +811,33 @@ export function createGatewayHandler(deps) {
           ...new Set(visible.map((r) => Number(r.listener_tg_id))),
         ];
         const profileMap = new Map();
+        const approvedAvatarPaths = [];
         if (listenerIds.length > 0) {
           const { data: profiles, error: pErr } = await db
             .from("soul_profiles")
-            .select("tg_id,name,avatar,city")
+            .select("tg_id,name,avatar,avatar_path,avatar_status,city")
             .in("tg_id", listenerIds);
           if (pErr) throw new Error("db_get_listens_profiles_failed");
           if (Array.isArray(profiles)) {
             for (const p of profiles) {
               profileMap.set(Number(p.tg_id), p);
+              if (p.avatar_status === "approved" && p.avatar_path) {
+                approvedAvatarPaths.push(p.avatar_path);
+              }
             }
           }
         }
+        const avatarUrls = await signAvatarPaths(storage, approvedAvatarPaths);
 
         const result = visible.map((r) => {
           const p = profileMap.get(Number(r.listener_tg_id));
+          const avOk = Boolean(p && p.avatar_status === "approved" && p.avatar_path);
           return {
             listener_tg_id: r.listener_tg_id,
             created_at: r.created_at,
             name: (p && p.name) || "神秘灵魂",
             avatar: (p && p.avatar) || "🦊",
+            avatar_url: avOk ? avatarUrls[p.avatar_path] || null : null,
             city: (p && p.city) || "",
           };
         });
@@ -804,6 +977,53 @@ export function createGatewayHandler(deps) {
         });
       }
 
+      case "create_avatar_upload": {
+        const rawMime =
+          typeof payload.mime === "string"
+            ? payload.mime.split(";")[0].trim().toLowerCase()
+            : "";
+        const rawExt =
+          typeof payload.ext === "string"
+            ? payload.ext.trim().toLowerCase().replace(/^\./, "")
+            : "";
+
+        if (!rawMime || !IMAGE_MIME_TO_EXT[rawMime]) {
+          return errResult("invalid_image_type", 400);
+        }
+        const normalizedExt = rawExt === "jpeg" ? "jpg" : rawExt;
+        if (rawExt && !ALLOWED_IMAGE_EXTS.has(rawExt)) {
+          return errResult("invalid_image_type", 400);
+        }
+        if (normalizedExt && IMAGE_MIME_TO_EXT[rawMime] !== normalizedExt) {
+          return errResult("invalid_image_type", 400);
+        }
+
+        const ext = IMAGE_MIME_TO_EXT[rawMime];
+
+        const { data: me, error: meErr } = await db
+          .from("soul_profiles")
+          .select("account_status")
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (meErr) throw new Error("db_avatar_upload_profile_failed");
+        if (me && me.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+
+        const path = `${tgId}/avatar.${ext}`;
+        const { data, error } = await storage
+          .from("avatars")
+          .createSignedUploadUrl(path, { upsert: true });
+        if (error || !data || !data.signedUrl) {
+          throw new Error("storage_avatar_upload_url_failed");
+        }
+        return okResult({
+          path,
+          signedUrl: data.signedUrl,
+          token: data.token || null,
+        });
+      }
+
       case "sign_voices": {
         if (
           !Array.isArray(payload.paths) ||
@@ -900,6 +1120,326 @@ export function createGatewayHandler(deps) {
         }
 
         return okResult({ urls });
+      }
+
+      case "send_greet": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+
+        const { data: profiles, error: profErr } = await db
+          .from("soul_profiles")
+          .select("tg_id,account_status")
+          .in("tg_id", [tgId, targetTgId]);
+        if (profErr) throw new Error("db_send_greet_profiles_failed");
+
+        const sender = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === tgId)
+          : null;
+        const target = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === targetTgId)
+          : null;
+
+        if (!sender) {
+          return errResult("profile_required", 403);
+        }
+        if (sender.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+        if (!target || target.account_status !== "active") {
+          return errResult("target_unavailable", 404);
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        if (blocked.has(targetTgId)) {
+          return errResult("blocked", 403);
+        }
+
+        // 同发送者对同接收者 pending/accepted 去重；若反向已 accepted 也视为已交换
+        const { data: existingGreets, error: exGreetErr } = await db
+          .from("soul_greets")
+          .select("id,sender_tg_id,receiver_tg_id,status")
+          .in("sender_tg_id", [tgId, targetTgId])
+          .in("receiver_tg_id", [tgId, targetTgId])
+          .in("status", ["pending", "accepted"]);
+        if (exGreetErr) throw new Error("db_send_greet_dedupe_failed");
+
+        if (Array.isArray(existingGreets)) {
+          const dup = existingGreets.find(
+            (g) =>
+              (Number(g.sender_tg_id) === tgId &&
+                Number(g.receiver_tg_id) === targetTgId) ||
+              g.status === "accepted",
+          );
+          if (dup) {
+            return errResult("already_greeted", 409);
+          }
+        }
+
+        // 每日限 10 次服务端计数（按仰光时间 Asia/Yangon UTC+06:30 自然日 00:00 起算）
+        const dayStartIso = getGreetDayStartIso(nowMs);
+        const { data: todayRows, error: cntErr } = await db
+          .from("soul_greets")
+          .select("id")
+          .eq("sender_tg_id", tgId)
+          .gte("created_at", dayStartIso);
+        if (cntErr) throw new Error("db_send_greet_count_failed");
+
+        const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
+        if (todayCount >= DAILY_GREET_LIMIT) {
+          return errResult("daily_greet_limit", 429);
+        }
+
+        const { data: inserted, error: insErr } = await db
+          .from("soul_greets")
+          .insert({
+            sender_tg_id: tgId,
+            receiver_tg_id: targetTgId,
+            status: "pending",
+            created_at: nowIso,
+          })
+          .select("id,sender_tg_id,receiver_tg_id,status,created_at")
+          .maybeSingle();
+        if (insErr) {
+          if (insErr.code === "23505") {
+            return errResult("already_greeted", 409);
+          }
+          throw new Error("db_send_greet_insert_failed");
+        }
+
+        return okResult({
+          ...(inserted || {
+            sender_tg_id: tgId,
+            receiver_tg_id: targetTgId,
+            status: "pending",
+            created_at: nowIso,
+          }),
+          daily_used: todayCount + 1,
+          daily_limit: DAILY_GREET_LIMIT,
+        });
+      }
+
+      case "list_greets": {
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        const { data: rows, error } = await db
+          .from("soul_greets")
+          .select("id,sender_tg_id,receiver_tg_id,status,created_at,responded_at")
+          .or(`sender_tg_id.eq.${tgId},receiver_tg_id.eq.${tgId}`)
+          .order("created_at", { ascending: false })
+          .limit(200);
+        if (error) throw new Error("db_list_greets_failed");
+
+        const dayStartIso = getGreetDayStartIso(nowMs);
+        let dailyUsed = 0;
+
+        const receivedRows = [];
+        const sentRows = [];
+        const exchangedRows = [];
+        const exchangedPeerSet = new Set();
+        const nonExchangedPeerSet = new Set();
+
+        if (Array.isArray(rows)) {
+          for (const g of rows) {
+            const senderId = Number(g.sender_tg_id);
+            const receiverId = Number(g.receiver_tg_id);
+            const isOut = senderId === tgId;
+            if (isOut && typeof g.created_at === "string" && g.created_at >= dayStartIso) {
+              dailyUsed += 1;
+            }
+            const peerId = isOut ? receiverId : senderId;
+            if (!isPositiveSafeInt(peerId) || blocked.has(peerId)) continue;
+
+            if (g.status === "accepted") {
+              if (!exchangedPeerSet.has(peerId)) {
+                exchangedPeerSet.add(peerId);
+                exchangedRows.push({ ...g, _peerId: peerId, _isOut: isOut });
+              }
+            } else if (!isOut && g.status === "pending") {
+              nonExchangedPeerSet.add(peerId);
+              receivedRows.push({ ...g, _peerId: peerId });
+            } else if (isOut) {
+              nonExchangedPeerSet.add(peerId);
+              sentRows.push({ ...g, _peerId: peerId });
+            }
+          }
+        }
+
+        const publicPeerMap = new Map();
+        const nonExchangedIds = [...nonExchangedPeerSet].filter(
+          (id) => !exchangedPeerSet.has(id),
+        );
+        if (nonExchangedIds.length > 0) {
+          // 未同意的用户绝不查询 tg_username
+          const { data: peers, error: pErr } = await db
+            .from("soul_profiles")
+            .select(POOL_SELECT_COLS)
+            .in("tg_id", nonExchangedIds);
+          if (pErr) throw new Error("db_list_greets_peers_failed");
+          if (Array.isArray(peers)) {
+            for (const p of peers) {
+              publicPeerMap.set(Number(p.tg_id), p);
+            }
+          }
+        }
+
+        const exchangedPeerMap = new Map();
+        const exchangedIds = [...exchangedPeerSet];
+        if (exchangedIds.length > 0) {
+          // 仅双方已同意（exchanged）才查询并返回 tg_username
+          const { data: exPeers, error: exErr } = await db
+            .from("soul_profiles")
+            .select(`${POOL_SELECT_COLS},tg_username`)
+            .in("tg_id", exchangedIds);
+          if (exErr) throw new Error("db_list_greets_exchanged_peers_failed");
+          if (Array.isArray(exPeers)) {
+            for (const p of exPeers) {
+              exchangedPeerMap.set(Number(p.tg_id), p);
+            }
+          }
+        }
+
+        const getPeerRow = (id) =>
+          publicPeerMap.get(id) || exchangedPeerMap.get(id) || null;
+
+        const greetAvatarPaths = [];
+        for (const p of publicPeerMap.values()) {
+          if (p && p.avatar_status === "approved" && p.avatar_path) {
+            greetAvatarPaths.push(p.avatar_path);
+          }
+        }
+        for (const p of exchangedPeerMap.values()) {
+          if (p && p.avatar_status === "approved" && p.avatar_path) {
+            greetAvatarPaths.push(p.avatar_path);
+          }
+        }
+        const avatarUrls = await signAvatarPaths(storage, greetAvatarPaths);
+
+        const received = receivedRows.map((g) => ({
+          id: g.id,
+          status: "pending",
+          created_at: g.created_at,
+          peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
+        }));
+
+        const sent = sentRows.map((g) => ({
+          id: g.id,
+          status: g.status,
+          created_at: g.created_at,
+          responded_at: g.responded_at || null,
+          peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
+        }));
+
+        const exchanged = exchangedRows.map((g) => {
+          const peer = formatPublicPeer(
+            exchangedPeerMap.get(g._peerId) || null,
+            g._peerId,
+            true,
+            avatarUrls,
+          );
+          return {
+            id: g.id,
+            status: "accepted",
+            created_at: g.created_at,
+            responded_at: g.responded_at || null,
+            direction: g._isOut ? "out" : "in",
+            tg_username: peer.tg_username,
+            peer,
+          };
+        });
+
+        return okResult({
+          received,
+          sent,
+          exchanged,
+          daily_used: dailyUsed,
+          daily_limit: DAILY_GREET_LIMIT,
+          timezone: GREET_TZ_NAME,
+        });
+      }
+
+      case "respond_greet": {
+        const greetId = payload.greet_id;
+        const decision = payload.decision;
+        if (!isPositiveSafeInt(greetId)) {
+          return errResult("invalid_greet_id", 400);
+        }
+        if (decision !== "accept" && decision !== "reject") {
+          return errResult("invalid_decision", 400);
+        }
+
+        const { data: greet, error: gErr } = await db
+          .from("soul_greets")
+          .select("id,sender_tg_id,receiver_tg_id,status,created_at")
+          .eq("id", greetId)
+          .maybeSingle();
+        if (gErr) throw new Error("db_respond_greet_read_failed");
+        if (!greet) {
+          return errResult("greet_not_found", 404);
+        }
+        if (Number(greet.receiver_tg_id) !== tgId) {
+          return errResult("forbidden", 403);
+        }
+        if (greet.status !== "pending") {
+          return errResult("greet_already_responded", 409);
+        }
+
+        const senderId = Number(greet.sender_tg_id);
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        if (blocked.has(senderId)) {
+          return errResult("blocked", 403);
+        }
+
+        const { data: meRow, error: meErr } = await db
+          .from("soul_profiles")
+          .select("tg_id,account_status")
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (meErr) throw new Error("db_respond_greet_me_failed");
+        if (!meRow) {
+          return errResult("profile_required", 403);
+        }
+        if (meRow.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+
+        const nextStatus = decision === "accept" ? "accepted" : "rejected";
+        const { error: updErr } = await db
+          .from("soul_greets")
+          .update({ status: nextStatus, responded_at: nowIso })
+          .eq("id", greetId)
+          .eq("receiver_tg_id", tgId)
+          .eq("status", "pending");
+        if (updErr) throw new Error("db_respond_greet_update_failed");
+
+        if (nextStatus === "rejected") {
+          return okResult({
+            id: greet.id,
+            status: "rejected",
+            responded_at: nowIso,
+          });
+        }
+
+        // 同意后仅返回对方公开档案 + tg_username（无用户名时为 null）
+        const { data: senderProf, error: spErr } = await db
+          .from("soul_profiles")
+          .select(`${POOL_SELECT_COLS},tg_username`)
+          .eq("tg_id", senderId)
+          .maybeSingle();
+        if (spErr) throw new Error("db_respond_greet_peer_failed");
+
+        const respAvatarUrls =
+          senderProf && senderProf.avatar_status === "approved" && senderProf.avatar_path
+            ? await signAvatarPaths(storage, [senderProf.avatar_path])
+            : {};
+        const peer = formatPublicPeer(senderProf, senderId, true, respAvatarUrls);
+        return okResult({
+          id: greet.id,
+          status: "accepted",
+          responded_at: nowIso,
+          tg_username: peer.tg_username,
+          peer,
+        });
       }
 
       default:

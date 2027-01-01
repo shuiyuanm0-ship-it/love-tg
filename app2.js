@@ -34,11 +34,11 @@ function renderOrbit(){
   else nextText=`只看${tgG} · ${countText}`;
   if(ol.textContent!==nextText)ol.textContent=nextText;
   const top=ls.slice(0,4);
-  const sig=top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.bg||''}`).join(';;');
+  const sig=top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.avatarUrl||''}|${s.bg||''}`).join(';;');
   // 轨道数据未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
   if(sig!==_lastOrbitSig||!box.childElementCount){
     _lastOrbitSig=sig;
-    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</span><span class="os-label">${esc(s.name)}${s.city?' · '+esc(s.city):''}</span></button>`).join('');
+    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${avatarInner(s.avatar,s.avatarUrl)}</span><span class="os-label">${esc(s.name)}${s.city?' · '+esc(s.city):''}</span></button>`).join('');
   }
 }
 function openRegionSheet(){
@@ -62,38 +62,54 @@ function applyRegion(city){
   document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f==='city'));
   renderRegion();renderOrbit();renderMe();closeModal();showToast('已精准锁定：'+city);
 }
+function fmtGreetTime(iso){
+  if(!iso)return '';
+  const d=new Date(iso);
+  if(isNaN(d.getTime()))return '';
+  return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
 function renderSignals(){
-  document.getElementById('navDot').classList.toggle('show',state.signals.some(s=>s.unread));
+  const greets=state.greets||{received:[],sent:[],exchanged:[]};
+  const received=Array.isArray(greets.received)?greets.received:[];
+  const sent=Array.isArray(greets.sent)?greets.sent:[];
+  const exchanged=Array.isArray(greets.exchanged)?greets.exchanged:[];
+  document.getElementById('navDot').classList.toggle('show',received.length>0);
   const tgG=state.profile.targetGender,av=SOULS.filter(s=>!state.blocked.includes(s.id)&&(!tgG||s.gender===tgG));
-  document.getElementById('activeStrip').innerHTML=av.length?av.map(s=>`<button class="active-soul" onclick="openSoulById('${esc(s.id)}',false)"><div class="active-ring"><div class="active-inner" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><span class="active-mic">▶</span></div><span class="active-name">${esc(s.name)}</span></button>`).join(''):'<div class="empty-hint strip-empty">暂时还没有在线的人，晚点再来看看</div>';
+  document.getElementById('activeStrip').innerHTML=av.length?av.map(s=>`<button class="active-soul" onclick="openSoulById('${esc(s.id)}',false)"><div class="active-ring"><div class="active-inner" style="background:${safeBg(s.bg)}">${avatarInner(s.avatar,s.avatarUrl)}</div><span class="active-mic">▶</span></div><span class="active-name">${esc(s.name)}</span></button>`).join(''):'<div class="empty-hint strip-empty">暂时还没有在线的人，晚点再来看看</div>';
   const bgEl=document.getElementById('blurGroup');
-  if(bgEl)bgEl.innerHTML=state.heardBy.length?state.heardBy.slice(0,3).map(u=>`<div class="blur-av" style="background:${safeBg(u.bg)}">${safeAvatar(u.avatar)}</div>`).join(''):'<div class="blur-av" style="background:rgba(148,163,184,.18);color:var(--text-2);margin-left:0">?</div>';
-  document.getElementById('signalsFeed').innerHTML=state.signals.length?state.signals.map(s=>{const l=s.messages[s.messages.length-1],p=l?(l.from==='out'?'你：'+l.text:l.text):'';return `<div class="signal-row" onclick="openSignalChat('${esc(s.id)}')"><div class="avatar" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(s.name)}</span><span class="signal-time">${esc(s.time)}</span></div><div class="signal-preview">${esc(p)}</div></div>${s.unread?'<span class="unread-pip"></span>':''}</div>`;}).join(''):'<div class="empty-hint">暂无信号，去星球听听声音打个招呼吧</div>';
+  if(bgEl)bgEl.innerHTML=state.heardBy.length?state.heardBy.slice(0,3).map(u=>`<div class="blur-av" style="background:${safeBg(u.bg)}">${avatarInner(u.avatar,u.avatarUrl)}</div>`).join(''):'<div class="blur-av" style="background:rgba(148,163,184,.18);color:var(--text-2);margin-left:0">?</div>';
+
+  const noUserBanner=(!tgUsername)?'<div class="no-username-tip">你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系</div>':'';
+
+  const recHtml=received.length?received.map(g=>{
+    const p=g.peer||{},pid=Number(p.tg_id)||0;
+    return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(p.name||'神秘灵魂')}${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${esc(p.city||'')} · <span>向你发送了一颗爱心</span></div></div><div class="greet-actions"><button class="greet-btn-reject" onclick="event.stopPropagation();onRespondGreet(${Number(g.id)},'reject')">拒绝</button><button class="greet-btn-accept" onclick="event.stopPropagation();onRespondGreet(${Number(g.id)},'accept')">同意</button></div></div>`;
+  }).join(''):'<div class="empty-hint greet-empty">暂无收到的爱心</div>';
+
+  const sentHtml=sent.length?sent.map(g=>{
+    const p=g.peer||{},pid=Number(p.tg_id)||0,isRej=g.status==='rejected';
+    return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(p.name||'神秘灵魂')}${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${esc(p.city||'')}</div></div><span class="greet-status-tag ${isRej?'rejected':''}">${isRej?'暂未同意':'等待回应'}</span></div>`;
+  }).join(''):'<div class="empty-hint greet-empty">还没有发出爱心，去星球听听声音吧</div>';
+
+  const exHtml=exchanged.length?exchanged.map(g=>{
+    const p=g.peer||{},pid=Number(p.tg_id)||0;
+    const uname=(typeof g.tg_username==='string'&&g.tg_username.trim())?g.tg_username.trim().replace(/^@+/,''):((p&&typeof p.tg_username==='string'&&p.tg_username.trim())?p.tg_username.trim().replace(/^@+/,''):'');
+    const rowClick=uname?`openTelegramUser('${esc(uname)}')`:`showToast('对方暂未设置 Telegram 用户名')`;
+    const handleHtml=uname?`<div class="greet-handle">@${esc(uname)}</div>`:`<div class="greet-no-handle">对方暂未设置 Telegram 用户名</div>`;
+    const actionHtml=uname?`<button class="greet-tg-btn" onclick="event.stopPropagation();openTelegramUser('${esc(uname)}')">去 Telegram 聊</button>`:`<button class="greet-tg-btn disabled" disabled>暂无用户名</button>`;
+    return `<div class="greet-row" onclick="${rowClick}"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(p.name||'神秘灵魂')}${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.responded_at||g.created_at))}</span></div>${handleHtml}</div><div class="greet-ex-actions">${actionHtml}<button class="chat-block-btn" onclick="event.stopPropagation();blockGreetPeer(${pid})">拉黑</button></div></div>`;
+  }).join(''):'<div class="empty-hint greet-empty">双方同意爱心后，这里会显示对方的 Telegram 账号</div>';
+
+  document.getElementById('signalsFeed').innerHTML=`${noUserBanner}<div class="greet-section"><div class="greet-sec-head"><span class="greet-sec-title">收到的爱心</span><span class="greet-sec-cnt">${received.length}</span></div>${recHtml}</div><div class="greet-section"><div class="greet-sec-head"><span class="greet-sec-title">我发出的</span><span class="greet-sec-cnt">${sent.length}</span></div>${sentHtml}</div><div class="greet-section"><div class="greet-sec-head"><span class="greet-sec-title">已交换账号</span><span class="greet-sec-cnt">${exchanged.length}</span></div><div class="scam-tip">提醒：不要转账，不要轻信陌生人资金往来</div>${exHtml}</div>`;
 }
-function openSignalChat(id){
-  const s=state.signals.find(x=>x.id===id);if(!s)return;s.unread=false;save();renderSignals();
-  // 防诈骗提醒策略：首次打开聊天显示一次，看过后写入 ss_scam_tip_seen 不再重复显示（如需每次首聊显示可改为按会话 id 记录）
-  let showScamTip=false;
-  try{if(!localStorage.getItem('ss_scam_tip_seen')){showScamTip=true;localStorage.setItem('ss_scam_tip_seen','1');}}catch(e){}
-  const tipHtml=showScamTip?'<div class="scam-tip">提醒：不要转账，不要转去其他平台聊天</div>':'';
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="chat-head-row"><div style="display:flex;align-items:center;gap:11px;min-width:0"><div class="avatar" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><div style="min-width:0"><div style="font-size:16px;font-weight:700">${esc(s.name)}</div><div style="font-size:12px;color:var(--text-3)">${esc(s.planet)} · 同频信号</div></div></div><button class="chat-block-btn" onclick="blockSignalPeer('${esc(s.id)}')">拉黑</button></div>${tipHtml}<div class="chat-box" id="chatBox">${s.messages.map(m=>`<div class="bubble ${m.from==='out'?'out':'in'}">${esc(m.text)}</div>`).join('')}</div><div class="chat-input-row"><input class="input" id="replyInput" placeholder="回复一句..." maxlength="60" /><button class="btn-primary" style="width:82px;flex-shrink:0" onclick="onSendReply('${esc(s.id)}')">发送</button></div><button class="btn-secondary" onclick="closeModal();showToast('接入后端后，互赞可直接跳 Telegram 私聊')">切换至 Telegram 私聊</button>`);
-  const b=document.getElementById('chatBox');if(b)b.scrollTop=b.scrollHeight;
-}
-function blockSignalPeer(id){
-  const s=state.signals.find(x=>x.id===id);if(!s)return;
-  confirmBlockUser(s.soulId,s.tgId,s.name);
-}
-function onSendReply(id){
-  const i=document.getElementById('replyInput'),t=i?i.value.trim():'';
-  if(!t)return;
-  if(typeof window.ssGuardMessage==='function'){const g=window.ssGuardMessage(t);if(!g.ok){showToast(g.tip);return;}}
-  sendReply(id);
-}
-function sendReply(id){
-  const i=document.getElementById('replyInput'),t=i?i.value.trim():'',s=state.signals.find(x=>x.id===id);
-  if(!t||!s)return;
-  if(typeof window.ssGuardMessage==='function'){const g=window.ssGuardMessage(t);if(!g.ok){showToast(g.tip);return;}}
-  haptic();s.messages.push({from:'out',text:t});s.time='刚刚';save();openSignalChat(id);
+function blockGreetPeer(tgId){
+  const tid=Number(tgId);
+  if(!Number.isFinite(tid)||tid<=0)return;
+  const greets=state.greets||{};
+  const all=[...(greets.exchanged||[]),...(greets.received||[]),...(greets.sent||[])];
+  const hit=all.find(g=>g&&g.peer&&Number(g.peer.tg_id)===tid);
+  const name=(hit&&hit.peer&&hit.peer.name)||'对方';
+  confirmBlockUser('tg_'+tid,tid,name);
 }
 // 每日录音小题目（7道按日期轮换，缅语待 AB 校对）
 const DAILY_PROMPTS=[
@@ -116,18 +132,29 @@ function renderDailyPrompt(){
 window.renderDailyPrompt=renderDailyPrompt;
 function renderMe(){
   const p=state.profile;
-  document.getElementById('meAvatar').textContent=safeAvatar(p.avatar);document.getElementById('meName').innerHTML=esc(p.name)+gTag(p.gender);
+  const showOwnPhoto=(p.avatarStatus==='pending'||p.avatarStatus==='approved')?p.avatarUrl:'';
+  document.getElementById('meAvatar').innerHTML=avatarInner(p.avatar,showOwnPhoto);
+  const avStEl=document.getElementById('meAvatarStatus');
+  if(avStEl){
+    if(p.avatarStatus==='pending'){avStEl.textContent='头像审核中，通过后他人可见';avStEl.className='me-av-status pending';avStEl.style.display='inline-block';}
+    else if(p.avatarStatus==='rejected'){avStEl.textContent='头像未通过审核，请重新上传';avStEl.className='me-av-status rejected';avStEl.style.display='inline-block';}
+    else{avStEl.style.display='none';}
+  }
+  document.getElementById('meName').innerHTML=esc(p.name)+gTag(p.gender);
   document.getElementById('meMeta').innerHTML=`<span>${esc(p.city)}</span> · 只匹配${esc(p.targetGender||'未设置')}`;
   document.getElementById('meBio').textContent=p.bio;document.getElementById('meTags').textContent=p.tags.join('  ·  ');
+  const greets=state.greets||{received:[],sent:[],exchanged:[]};
   document.getElementById('statHeard').textContent=state.heardBy.length;
-  document.getElementById('statResonance').textContent=state.signals.filter(s=>s.messages.some(m=>m.from==='in')).length;
-  document.getElementById('statSignals').textContent=state.signals.length;
+  document.getElementById('statResonance').textContent=(greets.received||[]).length;
+  document.getElementById('statSignals').textContent=(greets.exchanged||[]).length;
+  const tipEl=document.getElementById('meUsernameTip');
+  if(tipEl)tipEl.style.display=tgUsername?'none':'block';
   renderDailyPrompt();
   if(!isRec){document.getElementById('myVoiceIcon').innerHTML=PLAY;document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');document.getElementById('myVoiceTime').textContent=myDur?fmt(myDur):'未录制';}
 }
 function openHeardList(){
   haptic();
-  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${safeBg(u.bg)}">${safeAvatar(u.avatar)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(u.name)}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">听过你的声音名片（已去重）</div></div></div>`).join(''):'<div class="empty-hint">还没有人听过你的声音，录好声音名片后会有人来听</div>';
+  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${safeBg(u.bg)}">${avatarInner(u.avatar,u.avatarUrl)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(u.name)}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">听过你的声音名片（已去重）</div></div></div>`).join(''):'<div class="empty-hint">还没有人听过你的声音，录好声音名片后会有人来听</div>';
   openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">被听声音（${state.heardBy.length} 人）</div>${body}`);
 }
 const APP2_OK=1;

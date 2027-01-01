@@ -29,7 +29,7 @@ PAGES = "https://shuiyuanm0-ship-it.github.io/love-tg"
 ENTRY = f"{PAGES}/start.html"
 BOT_USERNAME = "love_match_2026_bot"
 TABLES = ["soul_profiles", "soul_signals", "soul_voice_listens",
-          "soul_reports", "soul_blocks"]
+          "soul_reports", "soul_blocks", "soul_greets"]
 NEED_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path.home()
@@ -53,7 +53,11 @@ def http(url, data=None, headers=None):
             with urllib.request.urlopen(req, timeout=30) as r:
                 return r.status, r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            return e.code, e.read().decode("utf-8", "replace")
+            try:
+                return e.code, e.read().decode("utf-8", "replace")
+            except Exception as read_err:  # 代理分块响应偶发 IncompleteRead，用已读部分
+                partial = getattr(read_err, "partial", b"") or b""
+                return e.code, partial.decode("utf-8", "replace")
         except Exception as e:  # 代理偶发断连，重试
             last = e
     raise last
@@ -81,7 +85,7 @@ def check_diag():
               for k in ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]))
     check("diag: service client 查库", sub("profiles_count"))
     check("diag: get_me 列形查询", sub("get_me_shape"))
-    check("diag: storage bucket", sub("buckets"))
+    check("diag: storage bucket (voices + avatars)", sub("buckets"))
     # 脱敏红线：diag 不许再返回 token 长度 / env 细节
     leak = "token_len" in d or "env" in d
     check("diag: 已脱敏（无 token_len/env 细节）", not leak,
@@ -105,6 +109,23 @@ def check_grants():
         missing = NEED_PRIVS - grants.get(t, set())
         check(f"service_role 授权 {t}", not missing,
               f"缺 {sorted(missing)}，执行 grant all on {t} to service_role" if missing else "")
+
+
+def check_buckets():
+    sys.path.insert(0, str(HOME / "workspace/custom-connectors/custom.supabase/bin"))
+    from supabase_mgmt import call
+    q = ("select id, public, file_size_limit from storage.buckets "
+         "where id in ('voices', 'avatars')")
+    status, body = call("POST", f"/v1/projects/{REF}/database/query", {"query": q})
+    if status not in (200, 201):
+        check("storage 私有桶核对", False, f"Management API HTTP {status}")
+        return
+    by_id = {row["id"]: row for row in json.loads(body)}
+    for b in ("voices", "avatars"):
+        row = by_id.get(b)
+        ok = bool(row and row.get("public") is False and (row.get("file_size_limit") or 0) <= 1048576)
+        check(f"storage 私有桶 {b}", ok,
+              "缺失或非私有/超1MB" if not ok else f"public=false, limit={row.get('file_size_limit')}")
 
 
 def check_fake_initdata():
@@ -145,6 +166,7 @@ def check_menu_button():
 def main():
     check_diag()
     check_grants()
+    check_buckets()
     check_fake_initdata()
     check_pages_version()
     check_menu_button()

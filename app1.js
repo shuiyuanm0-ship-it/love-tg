@@ -5,8 +5,8 @@
   function dr(){x.clearRect(0,0,w,h);const now=Date.now();for(const s of st){s.p+=s.sp;s.y+=s.vy;if(s.y<-4){s.y=h+4;s.x=Math.random()*w;}x.beginPath();x.arc(s.x,s.y,s.r,0,6.283);x.fillStyle=`rgba(${s.t},${Math.max(.06,s.a+Math.sin(s.p)*.18).toFixed(3)})`;x.fill();}if(!m&&now>nm)m={x:w*(.35+Math.random()*.6),y:h*(.04+Math.random()*.28),vx:-3.2,vy:1.55,l:1};if(m){const g=x.createLinearGradient(m.x,m.y,m.x-m.vx*14,m.y-m.vy*14);g.addColorStop(0,`rgba(224,242,254,${(m.l*.45).toFixed(2)})`);g.addColorStop(1,'rgba(224,242,254,0)');x.strokeStyle=g;x.lineWidth=1.1;x.beginPath();x.moveTo(m.x,m.y);x.lineTo(m.x-m.vx*14,m.y-m.vy*14);x.stroke();m.x+=m.vx;m.y+=m.vy;m.l-=.022;if(m.l<=0){m=null;nm=now+9000+Math.random()*8000;}}raf=requestAnimationFrame(dr);}
   rz();addEventListener('resize',rz);document.addEventListener('visibilitychange',()=>document.hidden?cancelAnimationFrame(raf):dr());dr();
 })();
-const tg=window.Telegram&&window.Telegram.WebApp;let tgName='灵魂旅人';
-if(tg){tg.ready();tg.expand();try{tg.setHeaderColor&&tg.setHeaderColor('#060810');tg.setBackgroundColor&&tg.setBackgroundColor('#060810');tg.disableVerticalSwipes&&tg.disableVerticalSwipes();const u=tg.initDataUnsafe&&tg.initDataUnsafe.user;if(u&&u.first_name)tgName=u.first_name+(u.last_name?' '+u.last_name:'');}catch(e){}}
+const tg=window.Telegram&&window.Telegram.WebApp;let tgName='灵魂旅人',tgUsername='';
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor&&tg.setHeaderColor('#060810');tg.setBackgroundColor&&tg.setBackgroundColor('#060810');tg.disableVerticalSwipes&&tg.disableVerticalSwipes();const u=tg.initDataUnsafe&&tg.initDataUnsafe.user;if(u&&u.first_name)tgName=u.first_name+(u.last_name?' '+u.last_name:'');if(u&&typeof u.username==='string')tgUsername=u.username.trim().replace(/^@+/,'');}catch(e){}}
 const haptic=(t='light')=>{try{if(tg&&tg.HapticFeedback)t==='success'?tg.HapticFeedback.notificationOccurred('success'):tg.HapticFeedback.impactOccurred(t);}catch(e){}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=s=>{const n=Math.max(0,Math.round(s));return '0:'+(n<10?'0':'')+n;};
@@ -18,17 +18,39 @@ const ALL_TAGS=['深夜聊天','咖啡控','打游戏','做饭美食','听歌放
 const AVATARS=['🦊','🐱','🦉','🐳','🐰','🐼','🦋','🌙','🪐'];
 const DEF_BG='linear-gradient(135deg,#134e4a,#1e1b4b)';
 const safeAvatar=a=>AVATARS.includes(a)?a:'🦊';
+const safeAvatarUrl=u=>{const s=typeof u==='string'?u.trim():'';return /^(https:\/\/|blob:|data:image\/(jpeg|png|webp);base64,)/i.test(s)?s:'';};
+const avatarInner=(a,u)=>{const url=safeAvatarUrl(u);return (url?`<img class="av-img" src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()" />`:'')+safeAvatar(a);};
 const safeBg=b=>{const s=typeof b==='string'?b.trim():'';return /^linear-gradient\(\s*[0-9a-zA-Z#%,.\s-]+\)$/.test(s)&&!/url|expression|;/i.test(s)?s:DEF_BG;};
 const GENDERS=['男生','女生'];
 const CITIES_GEO=[['仰光',16.84,96.17],['曼德勒',21.96,96.09],['内比都',19.76,96.07],['东枝',20.79,97.04],['腊戌',22.94,97.75],['曼谷',13.76,100.50],['新加坡',1.35,103.82],['吉隆坡',3.14,101.69]];
 const SOULS=[];
 const KEY='soul_space_tg_v7';
+const EMPTY_GREETS=()=>({received:[],sent:[],exchanged:[],dailyUsed:0,dailyLimit:10});
 let state=(()=>{
-  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',city:'仰光',mood:'深夜失眠中',bio:'喜欢喝咖啡、打游戏，随缘找个同频的人聊聊天。',tags:['深夜聊天','咖啡控','打游戏','不搞套路']},heardBy:[],signals:[]};
-  try{const r=localStorage.getItem(KEY);if(r){const p=Object.assign(b,JSON.parse(r));delete p.moments;if(Array.isArray(p.signals))p.signals=p.signals.filter(s=>s&&s.id!=='sig0');return p;}const o=localStorage.getItem('soul_space_tg_v6');if(o){const p=JSON.parse(o);if(p.profile){b.profile.name=p.profile.name||tgName;b.profile.avatar=p.profile.avatar||'🦊';b.profile.city=p.profile.city||'仰光';b.profile.bio=p.profile.bio||b.profile.bio;if(p.profile.tags)b.profile.tags=p.profile.tags;b.region=b.profile.city;}}}catch(e){}
+  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'喜欢喝咖啡、打游戏，随缘找个同频的人聊聊天。',tags:['深夜聊天','咖啡控','打游戏','不搞套路']},heardBy:[],greets:EMPTY_GREETS()};
+  try{const r=localStorage.getItem(KEY);if(r){const p=Object.assign(b,JSON.parse(r));delete p.moments;delete p.signals;if(!p.greets||typeof p.greets!=='object')p.greets=EMPTY_GREETS();else{p.greets.received=Array.isArray(p.greets.received)?p.greets.received:[];p.greets.sent=Array.isArray(p.greets.sent)?p.greets.sent:[];p.greets.exchanged=Array.isArray(p.greets.exchanged)?p.greets.exchanged:[];}return p;}const o=localStorage.getItem('soul_space_tg_v6');if(o){const p=JSON.parse(o);if(p.profile){b.profile.name=p.profile.name||tgName;b.profile.avatar=p.profile.avatar||'🦊';b.profile.city=p.profile.city||'仰光';b.profile.bio=p.profile.bio||b.profile.bio;if(p.profile.tags)b.profile.tags=p.profile.tags;b.region=b.profile.city;}}}catch(e){}
   if(tgName!=='灵魂旅人'&&b.profile.name==='灵魂旅人')b.profile.name=tgName;return b;
 })();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}};
+function getGreetStateForPeer(tgId){
+  const tid=Number(tgId);
+  if(!Number.isFinite(tid)||!state.greets)return {status:'none',item:null};
+  const ex=(state.greets.exchanged||[]).find(g=>g&&g.peer&&Number(g.peer.tg_id)===tid);
+  if(ex)return {status:'exchanged',item:ex};
+  const rc=(state.greets.received||[]).find(g=>g&&g.peer&&Number(g.peer.tg_id)===tid&&g.status==='pending');
+  if(rc)return {status:'received',item:rc};
+  const sn=(state.greets.sent||[]).find(g=>g&&g.peer&&Number(g.peer.tg_id)===tid&&g.status==='pending');
+  if(sn)return {status:'sent',item:sn};
+  return {status:'none',item:null};
+}
+function openTelegramUser(username){
+  const clean=String(username||'').trim().replace(/^@+/,'');
+  if(!clean)return showToast('对方暂未设置 Telegram 用户名');
+  const url='https://t.me/'+encodeURIComponent(clean);
+  haptic('light');
+  try{if(tg&&typeof tg.openTelegramLink==='function'){tg.openTelegramLink(url);return;}}catch(e){}
+  window.open(url,'_blank','noopener,noreferrer');
+}
 const matchCity=(c,r)=>{if(!c||!r)return false;const a=c.trim(),b=r.trim();return a===b||a.includes(b)||b.includes(a);};
 function getBasePool(){
   if(!state.setupDone)return [];
@@ -98,7 +120,7 @@ function closeModal(force=false){if(ageModalOpen&&!isAgeConfirmed())return;if(mo
 let pendingBlock=null;
 function confirmBlockUser(soulId,tgId,name){
   haptic();pendingBlock={soulId:soulId||'',tgId:tgId||null,name:name||'对方'};
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">确认拉黑 ${esc(pendingBlock.name)}？</div><div class="report-note">拉黑后将不再向你推荐对方，聊天记录也会移除，对方不会知道。</div><div class="sheet-actions"><button class="btn-secondary" onclick="closeModal()">取消</button><button class="btn-primary" onclick="doBlockPending()">确认拉黑</button></div>`);
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">确认拉黑 ${esc(pendingBlock.name)}？</div><div class="report-note">拉黑后将不再向你推荐对方，互动记录也会移除，对方不会知道。</div><div class="sheet-actions"><button class="btn-secondary" onclick="closeModal()">取消</button><button class="btn-primary" onclick="doBlockPending()">确认拉黑</button></div>`);
 }
 function doBlockPending(){
   if(!pendingBlock)return;
@@ -108,12 +130,17 @@ function doBlockPending(){
     if(soulId&&!state.blocked.includes(soulId)){state.blocked.push(soulId);save();}
   }else{
     if(soulId&&!state.blocked.includes(soulId))state.blocked.push(soulId);
-    state.signals=state.signals.filter(x=>x.soulId!==soulId&&(!tgId||x.tgId!==tgId));
+    if(state.greets&&tgId){
+      const tid=Number(tgId);
+      state.greets.received=(state.greets.received||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
+      state.greets.sent=(state.greets.sent||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
+      state.greets.exchanged=(state.greets.exchanged||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
+    }
     save();renderOrbit();renderSignals();renderMe();
   }
   closeModal();showToast('已拉黑，对方不会知道');
 }
-function showToast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2200);}
+function showToast(m){const e=document.getElementById('toast');const txt=(typeof window.ssT==='function')?window.ssT(m):m;e.textContent=txt;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2400);}
 function openOnboardSheet(){obGen=state.profile.gender||'';obTgt=state.profile.targetGender||'';obMan=false;renderOnboard();}
 function renderOnboard(){
   openModal(`<div class="handle"></div><div class="sheet-title" style="text-align:center;font-size:19px">进入前先设置匹配偏好</div><div class="ob-sub">选好你的性别与想认识的对象，进入后将严格只为你推荐符合条件的人</div><div class="field"><label>1. 我是</label><div class="ob-grid"><button class="ob-card ${obGen==='男生'?'on-m':''}" onclick="pickObGen('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">男生</span></button><button class="ob-card ${obGen==='女生'?'on-f':''}" onclick="pickObGen('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">女生</span></button></div></div><div class="field" style="margin-bottom:20px"><label>2. 我想匹配</label><div class="ob-grid"><button class="ob-card ${obTgt==='女生'?'on-f':''}" onclick="pickObTgt('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">只看女生</span></button><button class="ob-card ${obTgt==='男生'?'on-m':''}" onclick="pickObTgt('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">只看男生</span></button></div></div><button class="btn-primary" onclick="confirmOnboard()">确认并进入 SoulSpace</button>`,true);

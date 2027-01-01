@@ -40,6 +40,36 @@
     '声音名片': { my: 'အသံကတ်', en: 'Voice Card' },
     '谁听过我': { my: 'ဘယ်သူနားထောင်လဲ', en: 'Who Heard Me' },
     '打招呼': { my: 'နှုတ်ဆက်ရန်', en: 'Say Hi' },
+    '发送爱心': { my: 'အသည်းပို့ရန်', en: 'Send Heart' }, // 缅语待 AB 校对
+    '已发送爱心': { my: 'အသည်းပို့ပြီး', en: 'Heart Sent' }, // 缅语待 AB 校对
+    '同意爱心': { my: 'အသည်းလက်ခံရန်', en: 'Accept Heart' }, // 缅语待 AB 校对
+    '已交换': { my: 'လဲလှယ်ပြီး', en: 'Exchanged' }, // 缅语待 AB 校对
+    '收到爱心': { my: 'ရရှိသောအသည်း', en: 'Hearts' }, // 缅语待 AB 校对
+    '收到的爱心': { my: 'ရရှိသော အသည်းများ', en: 'Received Hearts' }, // 缅语待 AB 校对
+    '我发出的': { my: 'ကျွန်ုပ်ပို့ထားသော', en: 'Sent Hearts' }, // 缅语待 AB 校对
+    '已交换账号': { my: 'လဲလှယ်ပြီး အကောင့်များ', en: 'Exchanged Accounts' }, // 缅语待 AB 校对
+    '同意': { my: 'လက်ခံမည်', en: 'Accept' }, // 缅语待 AB 校对
+    '拒绝': { my: 'ငြင်းပယ်မည်', en: 'Decline' }, // 缅语待 AB 校对
+    '等待回应': { my: 'တုံ့ပြန်မှုစောင့်နေသည်', en: 'Pending' }, // 缅语待 AB 校对
+    '暂未同意': { my: 'လက်မခံသေးပါ', en: 'Declined' }, // 缅语待 AB 校对
+    '去 Telegram 聊': { my: 'Telegram တွင် စကားပြောရန်', en: 'Chat on Telegram' }, // 缅语待 AB 校对
+    '暂无用户名': { my: 'အသုံးပြုသူအမည်မရှိပါ', en: 'No username' }, // 缅语待 AB 校对
+    '向你发送了一颗爱心': { my: 'သင့်ထံ အသည်းတစ်ခု ပို့လိုက်သည်', en: 'sent you a heart' }, // 缅语待 AB 校对
+    '暂无收到的爱心': { my: 'ရရှိထားသော အသည်းမရှိသေးပါ', en: 'No hearts received yet' }, // 缅语待 AB 校对
+    '还没有发出爱心，去星球听听声音吧': { my: 'အသည်းမပို့ရသေးပါ၊ ဂြိုဟ်တွင် အသံများနားထောင်ကြည့်ပါ', en: 'No hearts sent yet. Explore voices on Planet!' }, // 缅语待 AB 校对
+    '双方同意爱心后，这里会显示对方的 Telegram 账号': { my: 'နှစ်ဦးစလုံး သဘောတူပြီးနောက် Telegram အကောင့်ကို ဤနေရာတွင် ပြသမည်', en: 'Telegram usernames appear here once both accept.' }, // 缅语待 AB 校对
+    '对方暂未设置 Telegram 用户名': { my: 'တစ်ဖက်လူသည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ', en: 'This user has not set a Telegram username yet' }, // 缅语待 AB 校对
+    '你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系': { my: 'သင်သည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ။ Telegram ဆက်တင် → အသုံးပြုသူအမည် တွင် သတ်မှတ်ပေးပါ', en: 'You have no Telegram username yet. Go to Telegram Settings → Username so matches can reach you.' }, // 缅语待 AB 校对
+    '提醒：不要转账，不要轻信陌生人资金往来': { my: 'သတိပေးချက် - ငွေမလွှဲပါနှင့်၊ သူစိမ်းများနှင့် ငွေကြေးကိစ္စ မယုံပါနှင့်', en: 'Safety tip: Never send money or trust financial requests from strangers.' }, // 缅语待 AB 校对
+    '已发送爱心，等待对方同意': { my: 'အသည်းပို့ပြီးပါပြီ၊ တစ်ဖက်လူ၏ သဘောတူညီမှုကို စောင့်နေသည်', en: 'Heart sent! Waiting for response' }, // 缅语待 AB 校对
+    '今日爱心次数已达上限（10次），明天再来吧': { my: 'ယနေ့ အသည်းပို့ခွင့် (၁၀ ကြိမ်) ပြည့်သွားပါပြီ၊ မနက်ဖြန်မှ ပြန်လာပါ', en: 'Daily heart limit reached (10/day). Come back tomorrow!' }, // 缅语待 AB 校对
+    '你已经向对方发送过爱心啦': { my: 'သင်သည် ဤသူထံ အသည်းပို့ပြီးသားဖြစ်သည်', en: 'You already sent a heart to this person' }, // 缅语待 AB 校对
+    '收到一颗新的爱心 ❤️': { my: 'အသည်းအသစ်တစ်ခု ရရှိပါသည် ❤️', en: 'You received a new heart ❤️' }, // 缅语待 AB 校对
+    '对方同意了你的爱心，已交换账号 🎉': { my: 'တစ်ဖက်လူက သင့်အသည်းကို လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ 🎉', en: 'Your heart was accepted! Accounts exchanged 🎉' }, // 缅语待 AB 校对
+    '已同意并交换账号': { my: 'လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ', en: 'Accepted! Accounts exchanged' }, // 缅语待 AB 校对
+    '已同意爱心，对方暂未设置 Telegram 用户名': { my: 'လက်ခံပြီးပါပြီ၊ တစ်ဖက်လူတွင် Telegram အသုံးပြုသူအမည် မရှိသေးပါ', en: 'Accepted, but this user has no Telegram username set' }, // 缅语待 AB 校对
+    '已拒绝该爱心': { my: 'အသည်းကို ငြင်းပယ်ပြီးပါပြီ', en: 'Heart declined' }, // 缅语待 AB 校对
+    '网络连接不稳定，爱心刷新暂时中断': { my: 'အင်တာနက်မတည်ငြိမ်သောကြောင့် အသည်းစာရင်း ပြန်လည်ရယူမှု ခေတ္တရပ်နေသည်', en: 'Network unstable, heart refresh paused' }, // 缅语待 AB 校对
     '发送': { my: 'ပို့ရန်', en: 'Send' },
     '保存': { my: 'သိမ်းဆည်းရန်', en: 'Save' },
     '取消': { my: 'ပယ်ဖျက်', en: 'Cancel' },
@@ -82,7 +112,25 @@
     '声音名片已同步云端': { my: 'အသံကတ်သိမ်းဆည်းပြီးပါပြီ', en: 'Voice synced to cloud' },
     '有人刚刚听了你的声音名片': { my: 'တစ်ယောက်ယောက် သင့်အသံကို နားထောင်သွားသည်', en: 'Someone just heard your voice' },
     '收到一条新的同频信号': { my: 'အချက်ပြမက်ဆေ့ချ်အသစ် ရောက်ရှိသည်', en: 'New signal received' },
-    '请允许麦克风权限后再录制': { my: 'မိုက်ခရိုဖုန်းခွင့်ပြုချက်ပေးပါ', en: 'Please allow microphone access' }
+    '请允许麦克风权限后再录制': { my: 'မိုက်ခရိုဖုန်းခွင့်ပြုချက်ပေးပါ', en: 'Please allow microphone access' },
+    // 自定义照片头像（缅语待 AB 校对）
+    '照片头像': { my: 'ဓာတ်ပုံ ပရိုဖိုင်ပုံ', en: 'Photo Avatar' }, // 缅语待 AB 校对
+    '虚拟头像': { my: 'အီမိုဂျီ ပရိုဖိုင်ပုံ', en: 'Emoji Avatar' }, // 缅语待 AB 校对
+    '上传照片': { my: 'ဓာတ်ပုံတင်ရန်', en: 'Upload Photo' }, // 缅语待 AB 校对
+    '使用虚拟头像': { my: 'အီမိုဂျီသုံးမည်', en: 'Use Emoji' }, // 缅语待 AB 校对
+    '支持 JPG/PNG/WebP，原图不超过 2MB': { my: 'JPG/PNG/WebP ပံ့ပိုးသည်၊ 2MB အောက်ဖြစ်ရမည်', en: 'JPG/PNG/WebP supported, max 2MB' }, // 缅语待 AB 校对
+    '正在上传头像...': { my: 'ပရိုဖိုင်ပုံ တင်နေပါသည်...', en: 'Uploading avatar...' }, // 缅语待 AB 校对
+    '头像已上传，审核通过后他人可见': { my: 'ပရိုဖိုင်ပုံ တင်ပြီးပါပြီ၊ စစ်ဆေးအတည်ပြုပြီးနောက် အခြားသူများမြင်နိုင်မည်', en: 'Avatar uploaded! Visible to others after review' }, // 缅语待 AB 校对
+    '头像审核中，通过后他人可见': { my: 'ပရိုဖိုင်ပုံ စစ်ဆေးနေသည်၊ အတည်ပြုပြီးမှ အခြားသူများမြင်နိုင်မည်', en: 'Avatar under review, visible once approved' }, // 缅语待 AB 校对
+    '头像未通过审核，请重新上传': { my: 'ပရိုဖိုင်ပုံ အတည်မပြုပါ၊ ပြန်လည်တင်ပေးပါ', en: 'Avatar not approved, please upload another' }, // 缅语待 AB 校对
+    '自定义头像已通过审核': { my: 'ပရိုဖိုင်ပုံ အတည်ပြုပြီးပါပြီ', en: 'Custom avatar approved' }, // 缅语待 AB 校对
+    '已移除照片，将使用虚拟头像': { my: 'ဓာတ်ပုံဖယ်ရှားပြီးပါပြီ၊ အီမိုဂျီကို အသုံးပြုပါမည်', en: 'Photo removed, using emoji avatar' }, // 缅语待 AB 校对
+    '图片不能超过 2MB，请重新选择': { my: 'ပုံဖိုင်သည် 2MB ထက်မကျော်ရပါ၊ ပြန်ရွေးပေးပါ', en: 'Image must be under 2MB' }, // 缅语待 AB 校对
+    '请选择图片文件': { my: 'ဓာတ်ပုံဖိုင်ကို ရွေးချယ်ပေးပါ', en: 'Please select an image file' }, // 缅语待 AB 校对
+    '图片处理失败，请换一张重试': { my: 'ပုံပြုပြင်မှု မအောင်မြင်ပါ၊ အခြားပုံဖြင့် စမ်းကြည့်ပါ', en: 'Failed to process image, please try another' }, // 缅语待 AB 校对
+    '头像上传失败，请稍后重试': { my: 'ပရိုဖိုင်ပုံတင်မှု မအောင်မြင်ပါ၊ ထပ်စမ်းကြည့်ပါ', en: 'Avatar upload failed, please try again' }, // 缅语待 AB 校对
+    '不支持的图片格式，请重新选择': { my: 'မပံ့ပိုးသော ပုံဖိုင်အမျိုးအစားဖြစ်သည်', en: 'Unsupported image format' }, // 缅语待 AB 校对
+    '头像路径无效，请重新上传': { my: 'ပရိုဖိုင်ပုံလမ်းကြောင်း မမှန်ကန်ပါ၊ ပြန်တင်ပေးပါ', en: 'Invalid avatar path, please re-upload' } // 缅语待 AB 校对
   };
 
   const LANGS = ['my', 'zh', 'en'];
@@ -101,6 +149,10 @@
     }
     return str;
   }
+
+  window.ssT = function(str) {
+    return translateStr(String(str == null ? '' : str), curLang);
+  };
 
   function applyLang(root) {
     document.body.classList.toggle('lang-my', curLang === 'my');

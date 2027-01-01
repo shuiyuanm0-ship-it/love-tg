@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>SoulSpace</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style1.css?v=20270101d" />
-  <link rel="stylesheet" href="style2.css?v=20270101d" />
+  <link rel="stylesheet" href="style1.css?v=20270101f" />
+  <link rel="stylesheet" href="style2.css?v=20270101f" />
 </head>
 <body>
   <div class="nebula"></div>
@@ -64,15 +64,17 @@
       <section class="view" id="view-me">
         <div class="me-wrap">
           <div class="avatar-xl" id="meAvatar" style="background:linear-gradient(135deg,#134e4a,#1e1b4b)">🦊</div>
+          <div class="me-av-status" id="meAvatarStatus" style="display:none"></div>
           <div class="me-name" id="meName">灵魂旅人</div>
           <div class="me-meta" id="meMeta"></div>
           <div class="me-bio" id="meBio"></div>
           <div class="me-tags" id="meTags"></div>
           <div class="stats-row">
             <button class="stat-btn" onclick="openHeardList()"><div class="stat-num" id="statHeard">0</div><div class="stat-lbl">被听声音</div></button>
-            <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statResonance">0</div><div class="stat-lbl">收到同频</div></button>
-            <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statSignals">0</div><div class="stat-lbl">聊天信号</div></button>
+            <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statResonance">0</div><div class="stat-lbl">收到爱心</div></button>
+            <button class="stat-btn" onclick="switchTab('signals')"><div class="stat-num" id="statSignals">0</div><div class="stat-lbl">已交换</div></button>
           </div>
+          <div class="no-username-tip" id="meUsernameTip" style="display:none;width:100%;margin:0 0 18px">你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系</div>
           <div class="me-section">
             <div class="daily-prompt" id="dailyPrompt"></div>
             <div class="me-sec-head">
@@ -97,12 +99,12 @@
   </div>
   <div class="mask" id="modalMask" onclick="if(event.target===this&&!modalLocked)closeModal()"><div class="sheet" id="modalBody"></div></div>
   <div class="toast" id="toast"></div>
-  <script src="guard.js?v=20270101d"></script>
-  <script src="app1.js?v=20270101d"></script>
-  <script src="app2.js?v=20270101d"></script>
-  <script src="app3.js?v=20270101d"></script>
-  <script src="db.js?v=20270101d"></script>
-  <script src="lang.js?v=20270101d"></script>
+  <script src="guard.js?v=20270101f"></script>
+  <script src="app1.js?v=20270101f"></script>
+  <script src="app2.js?v=20270101f"></script>
+  <script src="app3.js?v=20270101f"></script>
+  <script src="db.js?v=20270101f"></script>
+  <script src="lang.js?v=20270101f"></script>
 
 </body>
 </html>
