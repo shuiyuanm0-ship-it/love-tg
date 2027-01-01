@@ -1,0 +1,1065 @@
+// SoulSpace Edge Function 网关核心逻辑（纯 JS，依赖注入 db/storage/verifyInitData/now，便于 Node mock 单测）
+import { guardMessage } from "./guard-core.js";
+
+export const ALLOWED_ORIGIN = "https://shuiyuanm0-ship-it.github.io";
+export const MAX_INIT_DATA_BYTES = 16 * 1024;
+export const MAX_BODY_BYTES = 32 * 1024;
+export const VOICE_SIGN_TTL_SEC = 3600;
+
+const ALLOWED_GENDERS = new Set(["男生", "女生"]);
+const ALLOWED_AVATARS = new Set(["🦊", "🐱", "🦉", "🐳", "🐰", "🐼", "🦋", "🌙", "🪐"]);
+const REPORT_REASONS = new Set([
+  "广告引流",
+  "色情低俗",
+  "诈骗骚扰",
+  "不感兴趣",
+  "其他",
+]);
+
+const AUDIO_MIME_TO_EXT = {
+  "audio/mp4": "m4a",
+  "audio/m4a": "m4a",
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mpeg": "mp3",
+};
+const ALLOWED_AUDIO_EXTS = new Set(["m4a", "webm", "ogg", "mp3"]);
+
+const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
+
+const ME_SELECT_COLS =
+  "tg_id,name,avatar,gender,target_gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
+const POOL_SELECT_COLS =
+  "tg_id,name,avatar,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";
+
+// 每 tg_id 每 action 的默认限频配置（窗口 60 秒）
+// 注意：Edge Function 运行在无状态 isolate 中，冷启动或实例回收时内存计数会清零，
+// 仅作单实例防刷基线保护。
+export const DEFAULT_RATE_LIMITS = {
+  get_me: { max: 60, windowMs: 60_000 },
+  save_profile: { max: 20, windowMs: 60_000 },
+  get_pool: { max: 60, windowMs: 60_000 },
+  send_signal: { max: 20, windowMs: 60_000 },
+  get_signals: { max: 60, windowMs: 60_000 },
+  mark_read: { max: 60, windowMs: 60_000 },
+  record_listen: { max: 60, windowMs: 60_000 },
+  get_listens: { max: 60, windowMs: 60_000 },
+  report: { max: 10, windowMs: 60_000 },
+  block: { max: 30, windowMs: 60_000 },
+  unblock: { max: 30, windowMs: 60_000 },
+  get_blocks: { max: 60, windowMs: 60_000 },
+  create_voice_upload: { max: 10, windowMs: 60_000 },
+  sign_voices: { max: 60, windowMs: 60_000 },
+};
+
+const textEncoder = new TextEncoder();
+
+function byteLength(str) {
+  return textEncoder.encode(str).byteLength;
+}
+
+function isPlainObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isPositiveSafeInt(v) {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+}
+
+function parseTargetTgId(payload) {
+  const raw =
+    payload.target_tg_id !== undefined
+      ? payload.target_tg_id
+      : payload.blocked_tg_id;
+  return isPositiveSafeInt(raw) ? raw : null;
+}
+
+function parseVoicePath(path) {
+  if (typeof path !== "string" || path.length === 0 || path.length > 128) {
+    return null;
+  }
+  if (path.includes("..") || path.includes("\\")) {
+    return null;
+  }
+  const m = VOICE_PATH_RE.exec(path);
+  if (!m) return null;
+  const ownerId = Number(m[1]);
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0) return null;
+  return { path, ownerId };
+}
+
+function okResult(data, status = 200) {
+  return { status, body: { ok: true, data } };
+}
+
+function errResult(error, status = 400) {
+  return { status, body: { ok: false, error } };
+}
+
+/**
+ * 计算 CORS 响应头。仅允许 ALLOWED_ORIGIN 或无 Origin 请求。
+ * @param {string | null | undefined} origin
+ * @returns {{ allowed: boolean, headers: Record<string, string> }}
+ */
+export function evaluateCors(origin) {
+  const baseHeaders = {
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
+  };
+  if (!origin) {
+    return { allowed: true, headers: baseHeaders };
+  }
+  if (origin === ALLOWED_ORIGIN) {
+    return {
+      allowed: true,
+      headers: {
+        ...baseHeaders,
+        "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+      },
+    };
+  }
+  return { allowed: false, headers: { Vary: "Origin" } };
+}
+
+async function getBidirectionalBlockSet(db, tgId) {
+  const { data, error } = await db
+    .from("soul_blocks")
+    .select("blocker_tg_id,blocked_tg_id")
+    .or(`blocker_tg_id.eq.${tgId},blocked_tg_id.eq.${tgId}`);
+  if (error) {
+    throw new Error("db_blocks_query_failed");
+  }
+  const blocked = new Set();
+  if (Array.isArray(data)) {
+    for (const row of data) {
+      const b1 = Number(row.blocker_tg_id);
+      const b2 = Number(row.blocked_tg_id);
+      if (b1 === tgId && isPositiveSafeInt(b2)) blocked.add(b2);
+      if (b2 === tgId && isPositiveSafeInt(b1)) blocked.add(b1);
+    }
+  }
+  return blocked;
+}
+
+/**
+ * 创建网关处理器。
+ * @param {{
+ *   db: { from: (table: string) => any },
+ *   storage: { from: (bucket: string) => any },
+ *   verifyInitData: (initData: string, botToken: string) => Promise<{ ok: boolean, user?: { id: number, username?: string, first_name?: string } }>,
+ *   botToken: string,
+ *   now?: () => number,
+ *   rateLimits?: Record<string, { max: number, windowMs: number }>,
+ * }} deps
+ */
+export function createGatewayHandler(deps) {
+  const {
+    db,
+    storage,
+    verifyInitData,
+    botToken,
+    now = () => Date.now(),
+    rateLimits = DEFAULT_RATE_LIMITS,
+  } = deps;
+
+  // 内存限频表：key = `${tgId}:${action}` -> { count, resetAt }
+  // 注意：Edge Function isolate 重启或扩缩容时该 Map 会清零。
+  const rateStore = new Map();
+
+  function checkRateLimit(tgId, action) {
+    const cfg = rateLimits[action];
+    if (!cfg) return true;
+    const nowMs = now();
+    if (rateStore.size > 5000) {
+      for (const [k, v] of rateStore.entries()) {
+        if (v.resetAt <= nowMs) rateStore.delete(k);
+      }
+    }
+    const key = `${tgId}:${action}`;
+    const entry = rateStore.get(key);
+    if (!entry || entry.resetAt <= nowMs) {
+      rateStore.set(key, { count: 1, resetAt: nowMs + cfg.windowMs });
+      return true;
+    }
+    if (entry.count >= cfg.max) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  }
+
+  async function handleAction(user, action, payload) {
+    const tgId = user.id;
+    const nowMs = now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    switch (action) {
+      case "get_me": {
+        const { data, error } = await db
+          .from("soul_profiles")
+          .select(ME_SELECT_COLS)
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (error) throw new Error("db_get_me_failed");
+        return okResult(data || null);
+      }
+
+      case "save_profile": {
+        const gender = payload.gender;
+        const targetGender = payload.target_gender;
+        if (!ALLOWED_GENDERS.has(gender)) {
+          return errResult("invalid_gender", 400);
+        }
+        if (!ALLOWED_GENDERS.has(targetGender)) {
+          return errResult("invalid_target_gender", 400);
+        }
+
+        const rawName =
+          payload.name !== undefined
+            ? payload.name
+            : user.first_name || "灵魂旅人";
+        if (typeof rawName !== "string") {
+          return errResult("invalid_name", 400);
+        }
+        const name = rawName.trim();
+        if (name.length < 1 || name.length > 32) {
+          return errResult("invalid_name", 400);
+        }
+
+        const avatar = payload.avatar !== undefined ? payload.avatar : "🦊";
+        if (typeof avatar !== "string" || !ALLOWED_AVATARS.has(avatar)) {
+          return errResult("invalid_avatar", 400);
+        }
+
+        const rawCity = payload.city !== undefined ? payload.city : "仰光";
+        if (typeof rawCity !== "string") {
+          return errResult("invalid_city", 400);
+        }
+        const city = rawCity.trim();
+        if (city.length < 1 || city.length > 32) {
+          return errResult("invalid_city", 400);
+        }
+
+        const rawMood =
+          payload.mood !== undefined ? payload.mood : "深夜失眠中";
+        if (typeof rawMood !== "string") {
+          return errResult("invalid_mood", 400);
+        }
+        const mood = rawMood.trim();
+        if (mood.length < 1 || mood.length > 32) {
+          return errResult("invalid_mood", 400);
+        }
+
+        const rawBio = payload.bio !== undefined ? payload.bio : "";
+        if (typeof rawBio !== "string") {
+          return errResult("invalid_bio", 400);
+        }
+        const bio = rawBio.trim();
+        if (bio.length > 200) {
+          return errResult("invalid_bio", 400);
+        }
+
+        let tags = [];
+        if (payload.tags !== undefined) {
+          if (!Array.isArray(payload.tags) || payload.tags.length > 4) {
+            return errResult("invalid_tags", 400);
+          }
+          const seen = new Set();
+          for (const t of payload.tags) {
+            if (typeof t !== "string") {
+              return errResult("invalid_tags", 400);
+            }
+            const trimmed = t.trim();
+            if (trimmed.length < 1 || trimmed.length > 20) {
+              return errResult("invalid_tags", 400);
+            }
+            if (!seen.has(trimmed)) {
+              seen.add(trimmed);
+              tags.push(trimmed);
+            }
+          }
+        }
+
+        let voicePath = null;
+        if (
+          payload.voice_path !== undefined &&
+          payload.voice_path !== null &&
+          payload.voice_path !== ""
+        ) {
+          const parsed = parseVoicePath(payload.voice_path);
+          if (!parsed || parsed.ownerId !== tgId) {
+            return errResult("invalid_voice_path", 400);
+          }
+          voicePath = parsed.path;
+        }
+
+        const rawVoiceSec =
+          payload.voice_sec !== undefined ? payload.voice_sec : 0;
+        if (
+          typeof rawVoiceSec !== "number" ||
+          !Number.isInteger(rawVoiceSec) ||
+          rawVoiceSec < 0 ||
+          rawVoiceSec > 60
+        ) {
+          return errResult("invalid_voice_sec", 400);
+        }
+        const voiceSec = voicePath ? rawVoiceSec : 0;
+
+        // 读取旧档案，禁止客户端篡改 voice_status / account_status
+        const { data: existing, error: exErr } = await db
+          .from("soul_profiles")
+          .select("tg_id,voice_path,voice_status,account_status")
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (exErr) throw new Error("db_save_profile_read_failed");
+
+        if (existing && existing.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+
+        let voiceStatus;
+        if (existing) {
+          if (voicePath !== existing.voice_path) {
+            voiceStatus = voicePath ? "pending" : "none";
+          } else {
+            voiceStatus = existing.voice_status;
+          }
+        } else {
+          voiceStatus = voicePath ? "pending" : "none";
+        }
+        const accountStatus = existing ? existing.account_status : "active";
+
+        // tg_username 严格取验签后的 Telegram user，不信任客户端 payload
+        const tgUsername =
+          typeof user.username === "string" && user.username.trim().length > 0
+            ? user.username.trim().slice(0, 64)
+            : null;
+
+        const rowToSave = {
+          tg_id: tgId,
+          tg_username: tgUsername,
+          name,
+          avatar,
+          gender,
+          target_gender: targetGender,
+          city,
+          mood,
+          bio,
+          tags,
+          voice_path: voicePath,
+          voice_sec: voiceSec,
+          voice_status: voiceStatus,
+          account_status: accountStatus,
+          updated_at: nowIso,
+          last_active_at: nowIso,
+        };
+
+        const { data: saved, error: saveErr } = await db
+          .from("soul_profiles")
+          .upsert(rowToSave, { onConflict: "tg_id" })
+          .select(ME_SELECT_COLS)
+          .maybeSingle();
+        if (saveErr) throw new Error("db_save_profile_write_failed");
+
+        return okResult(saved);
+      }
+
+      case "get_pool": {
+        let limit = 30;
+        if (payload.limit !== undefined) {
+          if (
+            typeof payload.limit !== "number" ||
+            !Number.isInteger(payload.limit) ||
+            payload.limit < 1
+          ) {
+            return errResult("invalid_limit", 400);
+          }
+          limit = Math.min(30, payload.limit);
+        }
+
+        let genderFilter = null;
+        if (payload.gender !== undefined && payload.gender !== null && payload.gender !== "") {
+          if (!ALLOWED_GENDERS.has(payload.gender)) {
+            return errResult("invalid_gender", 400);
+          }
+          genderFilter = payload.gender;
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        const fetchLimit = Math.min(100, limit + blocked.size);
+
+        let query = db
+          .from("soul_profiles")
+          .select(POOL_SELECT_COLS)
+          .eq("account_status", "active")
+          .neq("tg_id", tgId);
+        if (genderFilter) {
+          query = query.eq("gender", genderFilter);
+        }
+        const { data, error } = await query
+          .order("last_active_at", { ascending: false })
+          .limit(fetchLimit);
+        if (error) throw new Error("db_get_pool_failed");
+
+        const items = [];
+        if (Array.isArray(data)) {
+          for (const u of data) {
+            if (blocked.has(Number(u.tg_id))) continue;
+            const approved = u.voice_status === "approved" && Boolean(u.voice_path);
+            items.push({
+              tg_id: u.tg_id,
+              name: u.name,
+              avatar: u.avatar,
+              gender: u.gender,
+              city: u.city,
+              mood: u.mood,
+              bio: u.bio,
+              tags: Array.isArray(u.tags) ? u.tags : [],
+              voice_path: approved ? u.voice_path : null,
+              voice_sec: approved ? u.voice_sec || 0 : 0,
+              last_active_at: u.last_active_at,
+            });
+            if (items.length >= limit) break;
+          }
+        }
+        return okResult(items);
+      }
+
+      case "send_signal": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+        if (typeof payload.content !== "string") {
+          return errResult("invalid_content", 400);
+        }
+        const content = payload.content.trim();
+        if (content.length < 1 || content.length > 500) {
+          return errResult("invalid_content", 400);
+        }
+
+        const guard = guardMessage(content);
+        if (!guard.ok) {
+          return errResult("content_blocked", 400);
+        }
+
+        const { data: profiles, error: profErr } = await db
+          .from("soul_profiles")
+          .select("tg_id,account_status")
+          .in("tg_id", [tgId, targetTgId]);
+        if (profErr) throw new Error("db_send_signal_profiles_failed");
+
+        const sender = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === tgId)
+          : null;
+        const target = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === targetTgId)
+          : null;
+
+        if (!sender) {
+          return errResult("profile_required", 403);
+        }
+        if (sender.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+        if (!target || target.account_status !== "active") {
+          return errResult("target_unavailable", 404);
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        if (blocked.has(targetTgId)) {
+          return errResult("blocked", 403);
+        }
+
+        const { data: inserted, error: insErr } = await db
+          .from("soul_signals")
+          .insert({
+            sender_tg_id: tgId,
+            receiver_tg_id: targetTgId,
+            content,
+          })
+          .select("id,sender_tg_id,receiver_tg_id,content,is_read,created_at")
+          .maybeSingle();
+        if (insErr) throw new Error("db_send_signal_insert_failed");
+
+        return okResult(inserted);
+      }
+
+      case "get_signals": {
+        let limit = 100;
+        if (payload.limit !== undefined) {
+          if (
+            typeof payload.limit !== "number" ||
+            !Number.isInteger(payload.limit) ||
+            payload.limit < 1
+          ) {
+            return errResult("invalid_limit", 400);
+          }
+          limit = Math.min(100, payload.limit);
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        const { data: rows, error } = await db
+          .from("soul_signals")
+          .select("id,sender_tg_id,receiver_tg_id,content,is_read,created_at")
+          .or(`sender_tg_id.eq.${tgId},receiver_tg_id.eq.${tgId}`)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (error) throw new Error("db_get_signals_failed");
+
+        const filtered = [];
+        const peerIdSet = new Set();
+        if (Array.isArray(rows)) {
+          for (const s of rows) {
+            const peerId =
+              Number(s.sender_tg_id) === tgId
+                ? Number(s.receiver_tg_id)
+                : Number(s.sender_tg_id);
+            if (blocked.has(peerId)) continue;
+            peerIdSet.add(peerId);
+            filtered.push({ ...s, _peerId: peerId });
+          }
+        }
+        // 转为时间正序返回
+        filtered.reverse();
+
+        const peerMap = new Map();
+        const peerIds = [...peerIdSet];
+        if (peerIds.length > 0) {
+          const { data: peers, error: peerErr } = await db
+            .from("soul_profiles")
+            .select("tg_id,name,avatar,city")
+            .in("tg_id", peerIds);
+          if (peerErr) throw new Error("db_get_signals_peers_failed");
+          if (Array.isArray(peers)) {
+            for (const p of peers) {
+              peerMap.set(Number(p.tg_id), {
+                tg_id: p.tg_id,
+                name: p.name,
+                avatar: p.avatar,
+                city: p.city,
+              });
+            }
+          }
+        }
+
+        const result = filtered.map((s) => {
+          const peer = peerMap.get(s._peerId) || {
+            tg_id: s._peerId,
+            name: "神秘灵魂",
+            avatar: "🦊",
+            city: "",
+          };
+          return {
+            id: s.id,
+            sender_tg_id: s.sender_tg_id,
+            receiver_tg_id: s.receiver_tg_id,
+            content: s.content,
+            is_read: s.is_read,
+            created_at: s.created_at,
+            peer,
+          };
+        });
+        return okResult(result);
+      }
+
+      case "mark_read": {
+        const senderTgId = payload.sender_tg_id;
+        if (!isPositiveSafeInt(senderTgId) || senderTgId === tgId) {
+          return errResult("invalid_sender", 400);
+        }
+        const { error } = await db
+          .from("soul_signals")
+          .update({ is_read: true })
+          .eq("receiver_tg_id", tgId)
+          .eq("sender_tg_id", senderTgId)
+          .eq("is_read", false);
+        if (error) throw new Error("db_mark_read_failed");
+        return okResult({ marked: true });
+      }
+
+      case "record_listen": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+        const { data: profiles, error: profErr } = await db
+          .from("soul_profiles")
+          .select("tg_id,account_status")
+          .in("tg_id", [tgId, targetTgId]);
+        if (profErr) throw new Error("db_record_listen_profiles_failed");
+
+        const me = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === tgId)
+          : null;
+        const target = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === targetTgId)
+          : null;
+        if (!me) return errResult("profile_required", 403);
+        if (!target || target.account_status !== "active") {
+          return errResult("target_unavailable", 404);
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        if (blocked.has(targetTgId)) {
+          return errResult("blocked", 403);
+        }
+
+        const { error } = await db.from("soul_voice_listens").upsert(
+          { target_tg_id: targetTgId, listener_tg_id: tgId },
+          { onConflict: "target_tg_id,listener_tg_id", ignoreDuplicates: true },
+        );
+        if (error) throw new Error("db_record_listen_failed");
+        return okResult({ recorded: true });
+      }
+
+      case "get_listens": {
+        let limit = 50;
+        if (payload.limit !== undefined) {
+          if (
+            typeof payload.limit !== "number" ||
+            !Number.isInteger(payload.limit) ||
+            payload.limit < 1
+          ) {
+            return errResult("invalid_limit", 400);
+          }
+          limit = Math.min(50, payload.limit);
+        }
+
+        const blocked = await getBidirectionalBlockSet(db, tgId);
+        const { data: rows, error } = await db
+          .from("soul_voice_listens")
+          .select("listener_tg_id,created_at")
+          .eq("target_tg_id", tgId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (error) throw new Error("db_get_listens_failed");
+
+        const visible = Array.isArray(rows)
+          ? rows.filter((r) => !blocked.has(Number(r.listener_tg_id)))
+          : [];
+
+        const listenerIds = [
+          ...new Set(visible.map((r) => Number(r.listener_tg_id))),
+        ];
+        const profileMap = new Map();
+        if (listenerIds.length > 0) {
+          const { data: profiles, error: pErr } = await db
+            .from("soul_profiles")
+            .select("tg_id,name,avatar,city")
+            .in("tg_id", listenerIds);
+          if (pErr) throw new Error("db_get_listens_profiles_failed");
+          if (Array.isArray(profiles)) {
+            for (const p of profiles) {
+              profileMap.set(Number(p.tg_id), p);
+            }
+          }
+        }
+
+        const result = visible.map((r) => {
+          const p = profileMap.get(Number(r.listener_tg_id));
+          return {
+            listener_tg_id: r.listener_tg_id,
+            created_at: r.created_at,
+            name: (p && p.name) || "神秘灵魂",
+            avatar: (p && p.avatar) || "🦊",
+            city: (p && p.city) || "",
+          };
+        });
+        return okResult(result);
+      }
+
+      case "report": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+        const reason = payload.reason;
+        if (typeof reason !== "string" || !REPORT_REASONS.has(reason)) {
+          return errResult("invalid_reason", 400);
+        }
+
+        const { data: profiles, error: profErr } = await db
+          .from("soul_profiles")
+          .select("tg_id")
+          .in("tg_id", [tgId, targetTgId]);
+        if (profErr) throw new Error("db_report_profiles_failed");
+
+        const hasMe = Array.isArray(profiles) &&
+          profiles.some((p) => Number(p.tg_id) === tgId);
+        const hasTarget = Array.isArray(profiles) &&
+          profiles.some((p) => Number(p.tg_id) === targetTgId);
+        if (!hasMe) return errResult("profile_required", 403);
+        if (!hasTarget) return errResult("target_unavailable", 404);
+
+        const { error } = await db.from("soul_reports").upsert(
+          { reporter_tg_id: tgId, target_tg_id: targetTgId, reason },
+          { onConflict: "reporter_tg_id,target_tg_id", ignoreDuplicates: true },
+        );
+        if (error) throw new Error("db_report_failed");
+        return okResult({ reported: true });
+      }
+
+      case "block": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+
+        const { data: profiles, error: profErr } = await db
+          .from("soul_profiles")
+          .select("tg_id")
+          .in("tg_id", [tgId, targetTgId]);
+        if (profErr) throw new Error("db_block_profiles_failed");
+
+        const hasMe = Array.isArray(profiles) &&
+          profiles.some((p) => Number(p.tg_id) === tgId);
+        const hasTarget = Array.isArray(profiles) &&
+          profiles.some((p) => Number(p.tg_id) === targetTgId);
+        if (!hasMe) return errResult("profile_required", 403);
+        if (!hasTarget) return errResult("target_unavailable", 404);
+
+        const { error } = await db.from("soul_blocks").upsert(
+          { blocker_tg_id: tgId, blocked_tg_id: targetTgId },
+          { onConflict: "blocker_tg_id,blocked_tg_id", ignoreDuplicates: true },
+        );
+        if (error) throw new Error("db_block_failed");
+        return okResult({ blocked_tg_id: targetTgId });
+      }
+
+      case "unblock": {
+        const targetTgId = parseTargetTgId(payload);
+        if (!targetTgId || targetTgId === tgId) {
+          return errResult("invalid_target", 400);
+        }
+        const { error } = await db
+          .from("soul_blocks")
+          .delete()
+          .eq("blocker_tg_id", tgId)
+          .eq("blocked_tg_id", targetTgId);
+        if (error) throw new Error("db_unblock_failed");
+        return okResult({ unblocked_tg_id: targetTgId });
+      }
+
+      case "get_blocks": {
+        const { data, error } = await db
+          .from("soul_blocks")
+          .select("blocked_tg_id")
+          .eq("blocker_tg_id", tgId);
+        if (error) throw new Error("db_get_blocks_failed");
+        const ids = Array.isArray(data)
+          ? data.map((r) => Number(r.blocked_tg_id)).filter(isPositiveSafeInt)
+          : [];
+        return okResult(ids);
+      }
+
+      case "create_voice_upload": {
+        const rawMime =
+          typeof payload.mime === "string"
+            ? payload.mime.split(";")[0].trim().toLowerCase()
+            : "";
+        const rawExt =
+          typeof payload.ext === "string"
+            ? payload.ext.trim().toLowerCase().replace(/^\./, "")
+            : "";
+
+        if (!rawMime && !rawExt) {
+          return errResult("invalid_audio_type", 400);
+        }
+        if (rawMime && !AUDIO_MIME_TO_EXT[rawMime]) {
+          return errResult("invalid_audio_type", 400);
+        }
+        if (rawExt && !ALLOWED_AUDIO_EXTS.has(rawExt)) {
+          return errResult("invalid_audio_type", 400);
+        }
+        if (rawMime && rawExt && AUDIO_MIME_TO_EXT[rawMime] !== rawExt) {
+          return errResult("invalid_audio_type", 400);
+        }
+
+        const ext = rawExt || AUDIO_MIME_TO_EXT[rawMime];
+
+        const { data: me, error: meErr } = await db
+          .from("soul_profiles")
+          .select("account_status")
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (meErr) throw new Error("db_upload_profile_failed");
+        if (me && me.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
+
+        const path = `${tgId}/${nowMs}.${ext}`;
+        const { data, error } = await storage
+          .from("voices")
+          .createSignedUploadUrl(path);
+        if (error || !data || !data.signedUrl) {
+          throw new Error("storage_upload_url_failed");
+        }
+        return okResult({
+          path,
+          signedUrl: data.signedUrl,
+          token: data.token || null,
+        });
+      }
+
+      case "sign_voices": {
+        if (
+          !Array.isArray(payload.paths) ||
+          payload.paths.length === 0 ||
+          payload.paths.length > 31
+        ) {
+          return errResult("invalid_paths", 400);
+        }
+
+        const ownPaths = [];
+        const otherPathsByOwner = new Map();
+        const seen = new Set();
+
+        for (const rawPath of payload.paths) {
+          if (typeof rawPath !== "string") {
+            return errResult("invalid_paths", 400);
+          }
+          const parsed = parseVoicePath(rawPath);
+          if (!parsed) continue;
+          if (seen.has(parsed.path)) continue;
+          seen.add(parsed.path);
+
+          if (parsed.ownerId === tgId) {
+            ownPaths.push(parsed.path);
+          } else {
+            if (!otherPathsByOwner.has(parsed.ownerId)) {
+              otherPathsByOwner.set(parsed.ownerId, new Set());
+            }
+            otherPathsByOwner.get(parsed.ownerId).add(parsed.path);
+          }
+        }
+
+        const allowedPaths = [...ownPaths];
+
+        if (otherPathsByOwner.size > 0) {
+          const blocked = await getBidirectionalBlockSet(db, tgId);
+          const candidateOwners = [...otherPathsByOwner.keys()].filter(
+            (id) => !blocked.has(id),
+          );
+
+          if (candidateOwners.length > 0) {
+            const { data: profiles, error: pErr } = await db
+              .from("soul_profiles")
+              .select("tg_id,voice_path,voice_status,account_status")
+              .in("tg_id", candidateOwners);
+            if (pErr) throw new Error("db_sign_voices_profiles_failed");
+
+            if (Array.isArray(profiles)) {
+              for (const p of profiles) {
+                if (
+                  p.account_status === "active" &&
+                  p.voice_status === "approved" &&
+                  typeof p.voice_path === "string"
+                ) {
+                  const requested = otherPathsByOwner.get(Number(p.tg_id));
+                  if (requested && requested.has(p.voice_path)) {
+                    allowedPaths.push(p.voice_path);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (allowedPaths.length === 0) {
+          return okResult({ urls: {} });
+        }
+
+        const urls = {};
+        const bucket = storage.from("voices");
+        if (typeof bucket.createSignedUrls === "function") {
+          const { data, error } = await bucket.createSignedUrls(
+            allowedPaths,
+            VOICE_SIGN_TTL_SEC,
+          );
+          if (error) throw new Error("storage_sign_urls_failed");
+          if (Array.isArray(data)) {
+            for (const item of data) {
+              if (item && item.path && item.signedUrl && !item.error) {
+                urls[item.path] = item.signedUrl;
+              }
+            }
+          }
+        } else {
+          for (const p of allowedPaths) {
+            const { data, error } = await bucket.createSignedUrl(
+              p,
+              VOICE_SIGN_TTL_SEC,
+            );
+            if (!error && data && data.signedUrl) {
+              urls[p] = data.signedUrl;
+            }
+          }
+        }
+
+        return okResult({ urls });
+      }
+
+      default:
+        return errResult("unknown_action", 400);
+    }
+  }
+
+  /**
+   * 处理已解析的 HTTP 请求上下文（纯函数式入口，便于单测和 Deno.serve 接线）。
+   * @param {{ method: string, origin?: string | null, rawBody?: string | null }} reqCtx
+   * @returns {Promise<{ status: number, headers: Record<string, string>, body: any }>}
+   */
+  async function handleRequest(reqCtx) {
+    const cors = evaluateCors(reqCtx.origin);
+    if (!cors.allowed) {
+      return {
+        status: 403,
+        headers: {
+          ...cors.headers,
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+        body: { ok: false, error: "forbidden_origin" },
+      };
+    }
+
+    if (reqCtx.method === "OPTIONS") {
+      return {
+        status: 204,
+        headers: cors.headers,
+        body: null,
+      };
+    }
+
+    const jsonHeaders = {
+      ...cors.headers,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    };
+
+    if (reqCtx.method !== "POST") {
+      return {
+        status: 405,
+        headers: jsonHeaders,
+        body: { ok: false, error: "method_not_allowed" },
+      };
+    }
+
+    if (
+      typeof reqCtx.rawBody !== "string" ||
+      reqCtx.rawBody.length === 0 ||
+      byteLength(reqCtx.rawBody) > MAX_BODY_BYTES
+    ) {
+      return {
+        status: 400,
+        headers: jsonHeaders,
+        body: { ok: false, error: "invalid_request" },
+      };
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(reqCtx.rawBody);
+    } catch {
+      return {
+        status: 400,
+        headers: jsonHeaders,
+        body: { ok: false, error: "invalid_json" },
+      };
+    }
+
+    if (!isPlainObject(parsed)) {
+      return {
+        status: 400,
+        headers: jsonHeaders,
+        body: { ok: false, error: "invalid_request" },
+      };
+    }
+
+    const { initData, action, payload } = parsed;
+    if (
+      typeof initData !== "string" ||
+      initData.trim().length === 0 ||
+      byteLength(initData) > MAX_INIT_DATA_BYTES
+    ) {
+      return {
+        status: 401,
+        headers: jsonHeaders,
+        body: { ok: false, error: "unauthorized" },
+      };
+    }
+
+    let verification;
+    try {
+      verification = await verifyInitData(initData, botToken);
+    } catch {
+      return {
+        status: 401,
+        headers: jsonHeaders,
+        body: { ok: false, error: "unauthorized" },
+      };
+    }
+
+    if (!verification || !verification.ok || !verification.user) {
+      return {
+        status: 401,
+        headers: jsonHeaders,
+        body: { ok: false, error: "unauthorized" },
+      };
+    }
+
+    if (typeof action !== "string" || !Object.hasOwn(DEFAULT_RATE_LIMITS, action)) {
+      return {
+        status: 400,
+        headers: jsonHeaders,
+        body: { ok: false, error: "unknown_action" },
+      };
+    }
+
+    if (payload !== undefined && payload !== null && !isPlainObject(payload)) {
+      return {
+        status: 400,
+        headers: jsonHeaders,
+        body: { ok: false, error: "invalid_payload" },
+      };
+    }
+
+    if (!checkRateLimit(verification.user.id, action)) {
+      return {
+        status: 429,
+        headers: jsonHeaders,
+        body: { ok: false, error: "rate_limited" },
+      };
+    }
+
+    try {
+      const result = await handleAction(
+        verification.user,
+        action,
+        payload || {},
+      );
+      return {
+        status: result.status,
+        headers: jsonHeaders,
+        body: result.body,
+      };
+    } catch (err) {
+      // 不向客户端泄露内部错误详情
+      console.error(
+        "telegram-api action error:",
+        action,
+        err instanceof Error ? err.message : "unknown_error",
+      );
+      return {
+        status: 500,
+        headers: jsonHeaders,
+        body: { ok: false, error: "internal_server_error" },
+      };
+    }
+  }
+
+  return { handleRequest };
+}

@@ -12,12 +12,14 @@
       line-height: 1.65 !important;
     }
     #ssLangBtn {
-      position: fixed; top: 12px; right: 12px; z-index: 9999;
       background: rgba(20, 22, 38, 0.78); color: #fff;
       border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
-      padding: 5px 11px; font-size: 12px; font-weight: 600;
+      padding: 4px 10px; font-size: 11px; font-weight: 600;
       backdrop-filter: blur(8px); cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    @media (max-width: 390px) {
+      #ssLangBtn { padding: 3px 8px; font-size: 11px; }
     }
   `;
   document.head.appendChild(style);
@@ -43,6 +45,11 @@
     '取消': { my: 'ပယ်ဖျက်', en: 'Cancel' },
     '确定': { my: 'အတည်ပြု', en: 'Confirm' },
     '举报': { my: 'တိုင်ကြားရန်', en: 'Report' },
+    '拉黑': { my: 'ပိတ်ဆို့ရန်', en: 'Block' }, // 缅语待 AB 校对
+    '直接拉黑': { my: 'တိုက်ရိုက်ပိတ်ဆို့ရန်', en: 'Block Directly' }, // 缅语待 AB 校对
+    '确认拉黑': { my: 'ပိတ်ဆို့ရန် အတည်ပြု', en: 'Confirm Block' }, // 缅语待 AB 校对
+    '我已满 18 岁': { my: 'ကျွန်ုပ် အသက် ၁၈ နှစ်ပြည့်ပြီးပါပြီ', en: 'I am 18+' }, // 缅语待 AB 校对
+    '提醒：不要转账，不要转去其他平台聊天': { my: 'သတိပေးချက် - ငွေမလွှဲပါနှင့်၊ အခြားပလက်ဖောင်းသို့ မပြောင်းပါနှင့်', en: 'Tip: Never transfer money or move chats to other platforms.' }, // 缅语待 AB 校对
     '换一批': { my: 'နောက်တစ်သုတ်', en: 'Refresh' },
 
     // 性别与匹配引导
@@ -115,7 +122,7 @@
     });
   }
 
-  // 3. 右上角一键切换按钮
+  // 3. 插入 header 心情按钮旁
   const btn = document.createElement('button');
   btn.id = 'ssLangBtn';
   btn.textContent = LABELS[curLang];
@@ -124,8 +131,10 @@
     localStorage.setItem('ss_lang', curLang);
     btn.textContent = LABELS[curLang];
     applyLang(document.body);
+    if (typeof window.renderDailyPrompt === 'function') window.renderDailyPrompt();
   };
-  document.body.appendChild(btn);
+  const hdrSlot = document.querySelector('header .header-actions') || document.querySelector('header');
+  (hdrSlot || document.body).appendChild(btn);
 
   // 4. 自动监听弹窗与动态内容刷新
   let timer = null;

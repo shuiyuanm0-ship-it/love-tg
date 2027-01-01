@@ -1,0 +1,5 @@
+# telegram-api 是单端点业务网关：前端不持有 Supabase JWT，
+# 每次请求携带 Telegram WebApp initData，由函数内部按 Telegram 官方算法验签后
+# 通过 service_role 访问受锁死的 soul_* 表与私有 voices 桶，因此必须关闭网关级 JWT 校验。
+[functions.telegram-api]
+verify_jwt = false

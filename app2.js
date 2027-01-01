@@ -1,14 +1,23 @@
-function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.getElementById('fabBtn').classList.toggle('show',t==='square');if(t==='planet'){renderRegion();renderOrbit();}if(t==='square')renderMoments();if(t==='signals')renderSignals();if(t==='me')renderMe();}
+function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t==='planet'){renderRegion();renderOrbit();}if(t==='signals')renderSignals();if(t==='me')renderMe();}
 function setPlanetFilter(f,el){haptic();pFilter=f;document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===f));renderRegion();renderOrbit();}
-function setMomentFilter(f,el){stopAll();haptic();mFilter=f;el.parentElement.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');renderMoments();}
 const renderHeader=()=>document.getElementById('headerMood').textContent=state.profile.mood;
 function renderRegion(){document.getElementById('regionLabel').textContent=state.region;document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
 function renderOrbit(){
-  const ls=getPool(),sl=['os-1','os-2','os-3','os-4'],ol=document.getElementById('onlineText'),tgG=state.profile.targetGender||'';
+  const sl=['os-1','os-2','os-3','os-4'],ol=document.getElementById('onlineText'),tgG=state.profile.targetGender||'';
   if(!state.setupDone){ol.textContent='请先完成匹配偏好设置';document.getElementById('orbitSouls').innerHTML='';return;}
-  if(pFilter==='city')ol.textContent=ls.length?`已锁定「${state.region}」· 只看${tgG}（${ls.length}人在线）`:`「${state.region}」暂无${tgG}在线 · 点右上角切地区`;
-  else ol.textContent=ls.length?`只看${tgG} · 点击轨道头像听声`:`当前分类暂无更多${tgG}在线`;
-  document.getElementById('orbitSouls').innerHTML=ls.slice(0,4).map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${s.id}',false)"><span class="os-av" style="background:${s.bg}">${s.avatar}</span><span class="os-label">${esc(s.name)} · ${s.match}%</span></button>`).join('');
+  const base=getBasePool(),cityList=pFilter==='city'?base.filter(s=>matchCity(s.city,state.region)):[];
+  const relaxed=pFilter==='city'&&!cityList.length&&base.length>0;
+  const ls=relaxed?base:getPool();
+  const voiceCount=SOULS.filter(s=>!!(s&&s.voiceUrl)).length,totalCount=SOULS.length;
+  if(!ls.length){
+    ol.textContent=`可听 ${voiceCount}/${totalCount} 人 · 暂时还没有其他声音，录好你的名片吧`;
+    document.getElementById('orbitSouls').innerHTML='<div class="orbit-empty">暂无在线声音 · 去“我的”录好声音名片吧</div>';
+    return;
+  }
+  if(relaxed)ol.textContent=`同城暂无，已为你放宽到全部地区 · 可听 ${voiceCount}/${totalCount} 人`;
+  else if(pFilter==='city')ol.textContent=`已锁定「${state.region}」· 同城 ${ls.length} 人 · 可听 ${voiceCount}/${totalCount} 人`;
+  else ol.textContent=`只看${tgG} · 可听 ${voiceCount}/${totalCount} 人`;
+  document.getElementById('orbitSouls').innerHTML=ls.slice(0,4).map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</span><span class="os-label">${esc(s.name)}${s.city?' · '+esc(s.city):''}</span></button>`).join('');
 }
 function openRegionSheet(){
   haptic();
@@ -31,38 +40,72 @@ function applyRegion(city){
   document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f==='city'));
   renderRegion();renderOrbit();renderMe();closeModal();showToast('已精准锁定：'+city);
 }
-function renderMoments(){
-  const ls=state.moments.filter(m=>!(m.soulId&&state.blocked.includes(m.soulId))&&(mFilter==='all'?true:mFilter==='voice'?m.voiceSec>0:m.category===mFilter));
-  document.getElementById('momentsFeed').innerHTML=ls.map(m=>`<article class="moment-item"><div class="m-head" onclick="${m.soulId?`openSoulById('${m.soulId}',false)`:`switchTab('me')`}"><div class="avatar" style="background:${m.bg}">${m.avatar}</div><div><div class="m-user-name">${esc(m.name)}${gTag(m.gender)}</div><div class="m-sub">${esc(m.planet)} · ${esc(m.time)}</div></div></div><div class="m-body">${esc(m.content)}</div>${m.voiceSec>0?`<div class="m-voice-wrap"><div class="mini-voice" id="mv-${m.id}" data-sec="${m.voiceSec}" onclick="toggleMomentVoice('${m.id}')"><div class="mini-play">${PLAY}</div><div class="mini-waves">${MH.map(h=>`<span style="height:${h}px"></span>`).join('')}</div><span class="voice-time" style="font-size:12px">${fmt(m.voiceSec)}</span></div></div>`:''}<div class="m-foot"><div class="plain-tags">${m.tags.map(t=>`<span class="${state.profile.tags.includes(t)?'hit':''}">#${esc(t)}</span>`).join('')}</div><div class="m-icons"><button class="icon-btn ${m.liked?'liked':''}" onclick="toggleLike('${m.id}')"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg><span>${m.likes}</span></button><button class="icon-btn" onclick="openGreetFromMoment('${m.id}')"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg></button></div></div></article>`).join('');
-}
-function toggleMomentVoice(id){const m=state.moments.find(x=>x.id===id),el=document.getElementById('mv-'+id);if(m&&el)playVoice('m_'+id,el,m.voiceSec,null,null);}
-function toggleLike(id){haptic();const m=state.moments.find(x=>x.id===id);if(!m)return;m.liked=!m.liked;m.likes+=m.liked?1:-1;save();renderMoments();}
-function openGreetFromMoment(id){const m=state.moments.find(x=>x.id===id);if(!m)return;activeSoul=(m.soulId&&SOULS.find(s=>s.id===m.soulId))||{id:'c',name:m.name,avatar:m.avatar,bg:m.bg,planet:m.planet,ice:['刚在广场看到你的动态，很有同感','嗨，你也还没睡吗？随便聊聊？','这个话题我也想说两句']};openGreetSheet();}
 function renderSignals(){
   document.getElementById('navDot').classList.toggle('show',state.signals.some(s=>s.unread));
   const tgG=state.profile.targetGender,av=SOULS.filter(s=>!state.blocked.includes(s.id)&&(!tgG||s.gender===tgG));
-  document.getElementById('activeStrip').innerHTML=av.map(s=>`<button class="active-soul" onclick="openSoulById('${s.id}',false)"><div class="active-ring"><div class="active-inner" style="background:${s.bg}">${s.avatar}</div><span class="active-mic">▶</span></div><span class="active-name">${esc(s.name)}</span></button>`).join('');
-  document.getElementById('signalsFeed').innerHTML=state.signals.map(s=>{const l=s.messages[s.messages.length-1],p=l?(l.from==='out'?'你：'+l.text:l.text):'';return `<div class="signal-row" onclick="openSignalChat('${s.id}')"><div class="avatar" style="background:${s.bg}">${s.avatar}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(s.name)}</span><span class="signal-time">${esc(s.time)}</span></div><div class="signal-preview">${esc(p)}</div></div>${s.unread?'<span class="unread-pip"></span>':''}</div>`;}).join('');
+  document.getElementById('activeStrip').innerHTML=av.length?av.map(s=>`<button class="active-soul" onclick="openSoulById('${esc(s.id)}',false)"><div class="active-ring"><div class="active-inner" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><span class="active-mic">▶</span></div><span class="active-name">${esc(s.name)}</span></button>`).join(''):'<div class="empty-hint strip-empty">暂时还没有在线的人，晚点再来看看</div>';
+  const bgEl=document.getElementById('blurGroup');
+  if(bgEl)bgEl.innerHTML=state.heardBy.length?state.heardBy.slice(0,3).map(u=>`<div class="blur-av" style="background:${safeBg(u.bg)}">${safeAvatar(u.avatar)}</div>`).join(''):'<div class="blur-av" style="background:rgba(148,163,184,.18);color:var(--text-2);margin-left:0">?</div>';
+  document.getElementById('signalsFeed').innerHTML=state.signals.length?state.signals.map(s=>{const l=s.messages[s.messages.length-1],p=l?(l.from==='out'?'你：'+l.text:l.text):'';return `<div class="signal-row" onclick="openSignalChat('${esc(s.id)}')"><div class="avatar" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(s.name)}</span><span class="signal-time">${esc(s.time)}</span></div><div class="signal-preview">${esc(p)}</div></div>${s.unread?'<span class="unread-pip"></span>':''}</div>`;}).join(''):'<div class="empty-hint">暂无信号，去星球听听声音打个招呼吧</div>';
 }
 function openSignalChat(id){
   const s=state.signals.find(x=>x.id===id);if(!s)return;s.unread=false;save();renderSignals();
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div style="display:flex;align-items:center;gap:11px;margin-bottom:10px"><div class="avatar" style="background:${s.bg}">${s.avatar}</div><div><div style="font-size:16px;font-weight:700">${esc(s.name)}</div><div style="font-size:12px;color:var(--text-3)">${esc(s.planet)} · 同频信号</div></div></div><div class="chat-box" id="chatBox">${s.messages.map(m=>`<div class="bubble ${m.from}">${esc(m.text)}</div>`).join('')}</div><div class="chat-input-row"><input class="input" id="replyInput" placeholder="回复一句..." maxlength="60" /><button class="btn-primary" style="width:82px;flex-shrink:0" onclick="sendReply('${s.id}')">发送</button></div><button class="btn-secondary" onclick="closeModal();showToast('接入后端后，互赞可直接跳 Telegram 私聊')">切换至 Telegram 私聊</button>`);
+  // 防诈骗提醒策略：首次打开聊天显示一次，看过后写入 ss_scam_tip_seen 不再重复显示（如需每次首聊显示可改为按会话 id 记录）
+  let showScamTip=false;
+  try{if(!localStorage.getItem('ss_scam_tip_seen')){showScamTip=true;localStorage.setItem('ss_scam_tip_seen','1');}}catch(e){}
+  const tipHtml=showScamTip?'<div class="scam-tip">提醒：不要转账，不要转去其他平台聊天</div>':'';
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="chat-head-row"><div style="display:flex;align-items:center;gap:11px;min-width:0"><div class="avatar" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</div><div style="min-width:0"><div style="font-size:16px;font-weight:700">${esc(s.name)}</div><div style="font-size:12px;color:var(--text-3)">${esc(s.planet)} · 同频信号</div></div></div><button class="chat-block-btn" onclick="blockSignalPeer('${esc(s.id)}')">拉黑</button></div>${tipHtml}<div class="chat-box" id="chatBox">${s.messages.map(m=>`<div class="bubble ${m.from==='out'?'out':'in'}">${esc(m.text)}</div>`).join('')}</div><div class="chat-input-row"><input class="input" id="replyInput" placeholder="回复一句..." maxlength="60" /><button class="btn-primary" style="width:82px;flex-shrink:0" onclick="onSendReply('${esc(s.id)}')">发送</button></div><button class="btn-secondary" onclick="closeModal();showToast('接入后端后，互赞可直接跳 Telegram 私聊')">切换至 Telegram 私聊</button>`);
   const b=document.getElementById('chatBox');if(b)b.scrollTop=b.scrollHeight;
 }
-function sendReply(id){const i=document.getElementById('replyInput'),t=i?i.value.trim():'',s=state.signals.find(x=>x.id===id);if(!t||!s)return;haptic();s.messages.push({from:'out',text:t});s.time='刚刚';save();openSignalChat(id);}
+function blockSignalPeer(id){
+  const s=state.signals.find(x=>x.id===id);if(!s)return;
+  confirmBlockUser(s.soulId,s.tgId,s.name);
+}
+function onSendReply(id){
+  const i=document.getElementById('replyInput'),t=i?i.value.trim():'';
+  if(!t)return;
+  if(typeof window.ssGuardMessage==='function'){const g=window.ssGuardMessage(t);if(!g.ok){showToast(g.tip);return;}}
+  sendReply(id);
+}
+function sendReply(id){
+  const i=document.getElementById('replyInput'),t=i?i.value.trim():'',s=state.signals.find(x=>x.id===id);
+  if(!t||!s)return;
+  if(typeof window.ssGuardMessage==='function'){const g=window.ssGuardMessage(t);if(!g.ok){showToast(g.tip);return;}}
+  haptic();s.messages.push({from:'out',text:t});s.time='刚刚';save();openSignalChat(id);
+}
+// 每日录音小题目（7道按日期轮换，缅语待 AB 校对）
+const DAILY_PROMPTS=[
+  {zh:'用一句话介绍你的城市',en:'Describe your city in one sentence',my:'သင့်မြို့အကြောင်း စာတစ်ကြောင်းဖြင့် မိတ်ဆက်ပါ'},
+  {zh:'今天最开心的一件小事',en:'One small happy moment from today',my:'ဒီနေ့ အပျော်ဆုံး အသေးအဖွဲလေးတစ်ခု'},
+  {zh:'你家乡最好吃的是什么',en:'What is the best food in your hometown?',my:'သင့်ဇာတိမြို့ရဲ့ အကောင်းဆုံးအစားအစာက ဘာလဲ'},
+  {zh:'最近单曲循环的一首歌',en:'A song you have on repeat lately',my:'လတ်တလော ခဏခဏနားထောင်နေတဲ့ သီချင်းတစ်ပုဒ်'},
+  {zh:'深夜睡不着时你都在干嘛',en:'What do you do when you cannot sleep?',my:'ညဉ့်နက်အိပ်မပျော်တဲ့အခါ ဘာလုပ်လေ့ရှိလဲ'},
+  {zh:'如果明天放假，你最想去哪',en:'If tomorrow were a holiday, where would you go?',my:'မနက်ဖြန် အားလပ်ရက်ဆိုရင် ဘယ်သွားချင်လဲ'},
+  {zh:'说一句你现在最想听的话',en:'Say something you want to hear right now',my:'အခုအချိန် အကြားချင်ဆုံး စကားတစ်ခွန်းပြောပါ'}
+];
+function renderDailyPrompt(){
+  const el=document.getElementById('dailyPrompt');if(!el)return;
+  const d=new Date(),idx=(d.getFullYear()+(d.getMonth()+1)+d.getDate())%DAILY_PROMPTS.length,item=DAILY_PROMPTS[idx];
+  let lang='zh';try{lang=localStorage.getItem('ss_lang')||'my';}catch(e){}
+  // 缅语前缀待 AB 校对
+  const text=lang==='en'?'Today\'s prompt: '+item.en:lang==='my'?'ဒီနေ့ အသံသွင်းခေါင်းစဉ် - '+item.my:'今日录音小题目：'+item.zh;
+  el.textContent=text;
+}
+window.renderDailyPrompt=renderDailyPrompt;
 function renderMe(){
   const p=state.profile;
-  document.getElementById('meAvatar').textContent=p.avatar;document.getElementById('meName').innerHTML=esc(p.name)+gTag(p.gender);
+  document.getElementById('meAvatar').textContent=safeAvatar(p.avatar);document.getElementById('meName').innerHTML=esc(p.name)+gTag(p.gender);
   document.getElementById('meMeta').innerHTML=`<span>${esc(p.city)}</span> · 只匹配${esc(p.targetGender||'未设置')}`;
   document.getElementById('meBio').textContent=p.bio;document.getElementById('meTags').textContent=p.tags.join('  ·  ');
   document.getElementById('statHeard').textContent=state.heardBy.length;
   document.getElementById('statResonance').textContent=state.signals.filter(s=>s.messages.some(m=>m.from==='in')).length;
-  document.getElementById('statPosts').textContent=state.moments.filter(m=>!m.soulId).length;
+  document.getElementById('statSignals').textContent=state.signals.length;
+  renderDailyPrompt();
   if(!isRec){document.getElementById('myVoiceIcon').innerHTML=PLAY;document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');document.getElementById('myVoiceTime').textContent=myDur?fmt(myDur):'未录制';}
 }
 function openHeardList(){
   haptic();
-  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${u.bg}">${u.avatar}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(u.name)}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">听过你的声音名片（已去重）</div></div></div>`).join(''):'<div style="text-align:center;padding:24px 0;font-size:13px;color:var(--text-3);line-height:1.7">暂无听众记录<br>接入 Supabase 后，真人听你声音会实时 +1，同一人重复听不重复计数</div>';
+  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${safeBg(u.bg)}">${safeAvatar(u.avatar)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name">${esc(u.name)}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">听过你的声音名片（已去重）</div></div></div>`).join(''):'<div class="empty-hint">还没有人听过你的声音，录好声音名片后会有人来听</div>';
   openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">被听声音（${state.heardBy.length} 人）</div>${body}`);
 }
 const APP2_OK=1;
