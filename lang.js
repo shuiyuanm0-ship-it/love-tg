@@ -237,6 +237,16 @@
     'guard.contact': { zh: '请勿发送外部联系方式', en: 'External contacts are not allowed', my: 'ပြင်ပဆက်သွယ်ရန်တွေ မထည့်နဲ့နော်' },
     'guard.phone': { zh: '请勿发送手机号或长数字', en: 'Phone numbers are not allowed', my: 'ဖုန်းနံပါတ်တွေ ပို့လို့မရဘူးနော်' },
     'guard.banned': { zh: '消息包含违规词，无法发送', en: 'Restricted content detected', my: 'မသင့်တော်တဲ့ စကားလုံးပါနေလို့ ပို့မရဘူးနော်' },
+    'edit.guard_name': {
+      zh: '昵称不能包含链接、联系方式或违规词，请修改后再保存',
+      en: 'Nickname cannot contain links, contact info, or restricted words. Please edit and try again.',
+      my: 'နာမည်ထဲမှာ လင့်ခ်၊ ဆက်သွယ်ရန် ဒါမှမဟုတ် မသင့်တော်တဲ့စကားလုံး မထည့်နဲ့နော်၊ ပြင်ပြီးမှ သိမ်းပေးပါ'
+    },
+    'edit.guard_bio': {
+      zh: '简介不能包含链接、联系方式或违规词，请修改后再保存',
+      en: 'Bio cannot contain links, contact info, or restricted words. Please edit and try again.',
+      my: 'ကိုယ့်အကြောင်းထဲမှာ လင့်ခ်၊ ဆက်သွယ်ရန် ဒါမှမဟုတ် မသင့်တော်တဲ့စကားလုံး မထည့်နဲ့နော်၊ ပြင်ပြီးမှ သိမ်းပေးပါ'
+    },
 
     // Telegram 环境与错误横幅/网关错误（db.js）
     'tg.open_in_tg': { zh: '请在 Telegram 里打开 SoulSpace 才能使用完整功能', en: 'Please open SoulSpace in Telegram for full features', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ SoulSpace ဖွင့်ပေးနော်' },

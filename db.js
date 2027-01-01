@@ -173,8 +173,12 @@
     forbidden: 'err.code_forbidden'
   };
 
-  function formatGatewayError(action, errorCode, reason) {
+  function formatGatewayError(action, errorCode, reason, field) {
     if (errorCode === 'content_blocked') {
+      if (action === 'save_profile') {
+        if (field === 'name') return t('edit.guard_name');
+        if (field === 'bio') return t('edit.guard_bio');
+      }
       return t((reason && GUARD_REASON_KEYS[reason]) || 'err.content_blocked');
     }
     if (errorCode && CODE_ERROR_KEYS[errorCode]) {
@@ -264,9 +268,10 @@
           ? body.error
           : (jsonFailed ? 'bad_response' : 'request_failed');
         const reason = body && typeof body.reason === 'string' ? body.reason : undefined;
-        const fail = { ok: false, error: errCode, reason, status: res.status };
+        const field = body && typeof body.field === 'string' ? body.field : undefined;
+        const fail = { ok: false, error: errCode, reason, field, status: res.status };
         if (!options.silent) {
-          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason), code: diagCode(fail) });
+          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason, field), code: diagCode(fail) });
         }
         return fail;
       }
@@ -1073,7 +1078,7 @@
 
   const _saveEdit = window.saveEdit;
   window.saveEdit = function() {
-    _saveEdit();
+    if (_saveEdit() === false) return false;
     const clearAvatar = !!window._ssClearAvatarPending;
     window._ssClearAvatarPending = false;
     syncProfile(clearAvatar ? { clearAvatar: true } : undefined);

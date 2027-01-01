@@ -390,17 +390,26 @@ function pickAv(i,el){eAv=AVATARS[i];el.parentElement.querySelectorAll('.chip').
 function pickGen(i,el){eGen=GENDERS[i];el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
 function pickTgt(i,el){eTgt=GENDERS[i];el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
 function saveEdit(){
-  if(eAvUploading)return showToast('avatar.uploading');
+  if(eAvUploading){showToast('avatar.uploading');return false;}
+  const rawName=safeSlice(stripCtrl(document.getElementById('fName').value).trim(),32);
+  const nextName=(!rawName||rawName===t('common.default_name'))?(safeSlice(stripCtrl(tgName).trim(),32)||'灵魂旅人'):rawName;
+  const rawBio=safeSlice(stripCtrl(document.getElementById('fBio').value,true).trim(),200);
+  if(typeof window.ssGuardMessage==='function'){
+    const ng=window.ssGuardMessage(nextName);
+    if(ng&&!ng.ok){showToast('edit.guard_name');return false;}
+    const bg=window.ssGuardMessage(rawBio);
+    if(bg&&!bg.ok){showToast('edit.guard_bio');return false;}
+  }
   state.profile.avatar=eAv;
   if(eAvClear){state.profile.avatarPath='';state.profile.avatarStatus='none';state.profile.avatarUrl='';window._ssClearAvatarPending=true;}
   state.profile.gender=eGen;state.profile.targetGender=eTgt;
-  const rawName=safeSlice(stripCtrl(document.getElementById('fName').value).trim(),32);
-  state.profile.name=(!rawName||rawName===t('common.default_name'))?(safeSlice(stripCtrl(tgName).trim(),32)||'灵魂旅人'):rawName;
+  state.profile.name=nextName;
   const rawCity=safeSlice(stripCtrl(document.getElementById('fCity').value).trim(),32);
   const c=(typeof window.ssNormalizeCity==='function'?window.ssNormalizeCity(rawCity):rawCity)||'仰光';
   state.profile.city=safeSlice(c,32);state.region=state.profile.city;
-  state.profile.bio=safeSlice(stripCtrl(document.getElementById('fBio').value,true).trim(),200);
+  state.profile.bio=rawBio;
   save();renderRegion();renderOrbit();renderSignals();renderMe();closeModal();showToast('edit.saved_toast');
+  return true;
 }
 renderHeader();renderRegion();renderOrbit();renderSignals();renderMe();
 if(!isAgeConfirmed())openAgeModal();

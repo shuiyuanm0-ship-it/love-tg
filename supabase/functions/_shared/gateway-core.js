@@ -143,6 +143,11 @@ const REPORT_REASONS = new Set([
   "不感兴趣",
   "其他",
 ]);
+export const NON_VIOLATION_REPORT_REASONS = new Set(["不感兴趣"]);
+
+export function isViolationReportReason(reason) {
+  return REPORT_REASONS.has(reason) && !NON_VIOLATION_REPORT_REASONS.has(reason);
+}
 
 const AUDIO_MIME_TO_EXT = {
   "audio/mp4": "m4a",
@@ -558,6 +563,13 @@ export function createGatewayHandler(deps) {
         if (name.length < 1 || name.length > 32) {
           return errResult("invalid_name", 400);
         }
+        const nameGuard = guardMessage(name);
+        if (!nameGuard.ok) {
+          return errResult("content_blocked", 400, {
+            reason: nameGuard.reason,
+            field: "name",
+          });
+        }
 
         const avatar = payload.avatar !== undefined ? payload.avatar : "🦊";
         if (typeof avatar !== "string" || !ALLOWED_AVATARS.has(avatar)) {
@@ -590,6 +602,13 @@ export function createGatewayHandler(deps) {
         const bio = rawBio.trim();
         if (bio.length > 200) {
           return errResult("invalid_bio", 400);
+        }
+        const bioGuard = guardMessage(bio);
+        if (!bioGuard.ok) {
+          return errResult("content_blocked", 400, {
+            reason: bioGuard.reason,
+            field: "bio",
+          });
         }
 
         let tags = [];
@@ -1141,7 +1160,10 @@ export function createGatewayHandler(deps) {
           { onConflict: "reporter_tg_id,target_tg_id", ignoreDuplicates: true },
         );
         if (error) throw new Error("db_report_failed");
-        return okResult({ reported: true });
+        return okResult({
+          reported: true,
+          counts_toward_restrict: isViolationReportReason(reason),
+        });
       }
 
       case "block": {
