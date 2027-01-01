@@ -220,7 +220,7 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
 .swipe-voice.playing .play-btn{animation:playHalo 1.5s ease-out infinite}
 @keyframes playHalo{0%{box-shadow:0 0 0 0 rgba(94,234,212,.55),0 4px 20px rgba(94,234,212,.5)}70%{box-shadow:0 0 0 10px rgba(94,234,212,0),0 4px 20px rgba(94,234,212,.5)}100%{box-shadow:0 0 0 0 rgba(94,234,212,0),0 4px 20px rgba(94,234,212,.5)}}
 .swipe-controls{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0;padding:0;position:relative;z-index:6;margin-top:-24px}
-.swipe-btn-row{display:flex;justify-content:center;align-items:center;gap:20px}
+.swipe-btn-row{display:flex;justify-content:center;align-items:flex-start;gap:20px}
 .swipe-act-wrap{width:88px;display:flex;flex-direction:column;align-items:center;gap:7px;flex-shrink:0}
 .swipe-act-wrap .s-lbl{font-size:11.5px;font-weight:600;line-height:1.35;min-height:16px;color:rgba(191,208,245,.78);text-align:center;white-space:nowrap;max-width:88px}
 .swipe-act-wrap.wrap-like .s-lbl{color:rgba(255,183,213,.92)}
@@ -228,6 +228,7 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
 .swipe-act-wrap.wrap-like:has(.exchanged) .s-lbl{color:rgba(153,246,228,.92)}
 .swipe-act-btn{
   position:relative;overflow:hidden;flex-shrink:0;
+  width:64px;height:64px;
   display:inline-flex;align-items:center;justify-content:center;
   padding:0;border-radius:50%;cursor:pointer;
   transition:transform .16s cubic-bezier(.34,1.56,.64,1),box-shadow .18s ease,filter .14s ease;
@@ -240,22 +241,20 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
 .swipe-act-btn:disabled{cursor:default}
 .swipe-act-btn .s-ico{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;transition:transform .18s cubic-bezier(.34,1.56,.64,1)}
 .swipe-btn-next{
-  width:56px;height:56px;
   border:1px solid rgba(165,204,255,.32);
   background:linear-gradient(160deg,rgba(44,64,150,.88) 0%,rgba(16,28,84,.94) 100%);
   color:#bfd2f5;backdrop-filter:blur(14px);
   box-shadow:0 14px 30px rgba(3,7,30,.5),0 0 18px rgba(94,234,212,.12),inset 0 1px 0 rgba(255,255,255,.28);
 }
-.swipe-btn-next .s-ico-next svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+.swipe-btn-next .s-ico-next svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
 .swipe-btn-next:active{color:#fff;box-shadow:0 7px 18px rgba(3,7,30,.45),inset 0 1px 0 rgba(255,255,255,.22)}
 .swipe-btn-like{
-  width:72px;height:72px;
   border:1px solid rgba(255,200,228,.42);
   background:linear-gradient(135deg,#ff7aa8 0%,#f43f82 52%,#c9267e 100%);color:#fff;
   box-shadow:0 16px 36px rgba(244,63,130,.46),0 5px 14px rgba(201,38,126,.3),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 8px rgba(136,19,55,.22);
 }
 .swipe-btn-like:disabled{opacity:.78}
-.swipe-btn-like .s-ico-heart svg{width:34px;height:34px;fill:currentColor;stroke:none;filter:drop-shadow(0 2px 5px rgba(159,18,57,.35))}
+.swipe-btn-like .s-ico-heart svg{width:30px;height:30px;fill:currentColor;stroke:none;filter:drop-shadow(0 2px 5px rgba(159,18,57,.35))}
 .swipe-btn-like.received{
   background:linear-gradient(135deg,#fb7185 0%,#f43f5e 48%,#ec4899 100%);
   animation:swipeReceivedPulse 1.9s ease-in-out infinite;
@@ -266,13 +265,13 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   color:#c4b5fd;border:1px solid rgba(196,181,253,.34);backdrop-filter:blur(14px);
   box-shadow:0 12px 26px rgba(3,7,30,.42),inset 0 1px 0 rgba(255,255,255,.2);opacity:.96;
 }
-.swipe-btn-like.sent .s-ico-sent svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.swipe-btn-like.sent .s-ico-sent svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .swipe-btn-like.exchanged{
   border:1px solid rgba(167,243,208,.55);
   background:linear-gradient(135deg,#5eead4 0%,#2dd4bf 52%,#0ea5a4 100%);color:#032c2a;
   box-shadow:0 16px 34px rgba(45,212,191,.4),0 5px 14px rgba(14,165,164,.26),inset 0 1px 0 rgba(255,255,255,.62);
 }
-.swipe-btn-like.exchanged .s-ico-exchanged svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.swipe-btn-like.exchanged .s-ico-exchanged svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .swipe-quota-tip{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:100%;
   padding:3px 11px;border-radius:999px;
@@ -342,9 +341,6 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   .swipe-voice{padding:11px 14px}
   .swipe-voice .play-btn{width:40px;height:40px}
   .swipe-controls{margin-top:-23px}
-  .swipe-btn-next{width:54px;height:54px}
-  .swipe-btn-like{width:68px;height:68px}
-  .swipe-btn-like .s-ico-heart svg{width:32px;height:32px}
 }
 @media (max-height:710px){
   .swipe-photo,.sk-photo{height:170px}
@@ -374,11 +370,6 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   .swipe-btn-row{gap:16px}
   .swipe-act-wrap{width:80px;gap:5px}
   .swipe-act-wrap .s-lbl{font-size:11px;min-height:15px;max-width:80px}
-  .swipe-btn-next{width:52px;height:52px}
-  .swipe-btn-next .s-ico-next svg{width:24px;height:24px}
-  .swipe-btn-like{width:64px;height:64px}
-  .swipe-btn-like .s-ico-heart svg{width:30px;height:30px}
-  .swipe-btn-like.sent .s-ico-sent svg,.swipe-btn-like.exchanged .s-ico-exchanged svg{width:29px;height:29px}
   .swipe-quota-tip{padding:2px 10px;font-size:10.5px}
   .swipe-controls{gap:6px;margin-top:-21px}
 }
