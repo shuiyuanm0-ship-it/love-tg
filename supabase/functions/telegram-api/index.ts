@@ -52,12 +52,15 @@ function getHandler(): ReturnType<typeof createGatewayHandler> | null {
 async function readBodyWithinLimit(
   req: Request,
   limitBytes: number,
-): Promise<{ ok: true; text: string } | { ok: false }> {
+): Promise<{ ok: true; text: string } | { ok: false; tooLarge?: boolean }> {
   const contentLengthHeader = req.headers.get("content-length");
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader);
-    if (!Number.isFinite(contentLength) || contentLength > limitBytes) {
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
       return { ok: false };
+    }
+    if (contentLength > limitBytes) {
+      return { ok: false, tooLarge: true };
     }
   }
 
@@ -76,14 +79,16 @@ async function readBodyWithinLimit(
       if (value) {
         totalBytes += value.byteLength;
         if (totalBytes > limitBytes) {
-          await reader.cancel();
-          return { ok: false };
+          try { await reader.cancel(); } catch { /* ignore */ }
+          return { ok: false, tooLarge: true };
         }
         chunks.push(value);
       }
     }
+  } catch {
+    return { ok: false };
   } finally {
-    reader.releaseLock();
+    try { reader.releaseLock(); } catch { /* ignore */ }
   }
 
   if (totalBytes === 0) {
@@ -122,8 +127,60 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return new Response(null, { status: 204, headers: cors.headers });
   }
 
-  const handler = getHandler();
-  if (!handler) {
+  try {
+    const handler = getHandler();
+    if (!handler) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "internal_server_error" }),
+        {
+          status: 500,
+          headers: {
+            ...cors.headers,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
+
+    let rawBody: string | null = null;
+    if (req.method === "POST") {
+      const readRes = await readBodyWithinLimit(req, MAX_BODY_BYTES);
+      if (!readRes.ok && readRes.tooLarge) {
+        return new Response(
+          JSON.stringify({ ok: false, error: "payload_too_large" }),
+          {
+            status: 413,
+            headers: {
+              ...cors.headers,
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+      rawBody = readRes.ok ? readRes.text : null;
+    }
+
+    const result = await handler.handleRequest({
+      method: req.method,
+      origin,
+      rawBody,
+    });
+
+    if (result.body === null) {
+      return new Response(null, { status: result.status, headers: result.headers });
+    }
+
+    return new Response(JSON.stringify(result.body), {
+      status: result.status,
+      headers: result.headers,
+    });
+  } catch (err) {
+    console.error(
+      "telegram-api unhandled error:",
+      err instanceof Error ? err.message : "unknown_error",
+    );
     return new Response(
       JSON.stringify({ ok: false, error: "internal_server_error" }),
       {
@@ -136,25 +193,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
       },
     );
   }
-
-  let rawBody: string | null = null;
-  if (req.method === "POST") {
-    const readRes = await readBodyWithinLimit(req, MAX_BODY_BYTES);
-    rawBody = readRes.ok ? readRes.text : null;
-  }
-
-  const result = await handler.handleRequest({
-    method: req.method,
-    origin,
-    rawBody,
-  });
-
-  if (result.body === null) {
-    return new Response(null, { status: result.status, headers: result.headers });
-  }
-
-  return new Response(JSON.stringify(result.body), {
-    status: result.status,
-    headers: result.headers,
-  });
 });

@@ -20,6 +20,7 @@
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_TEXT_LENGTH = 4096;
+const TELEGRAM_FETCH_TIMEOUT_MS = 5000;
 
 function jsonResponse(body: Record<string, unknown>, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -58,7 +59,7 @@ async function readBodyWithinLimit(
   const contentLengthHeader = req.headers.get("content-length");
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader);
-    if (!Number.isFinite(contentLength) || contentLength > limitBytes) {
+    if (!Number.isFinite(contentLength) || contentLength < 0 || contentLength > limitBytes) {
       return { ok: false };
     }
   }
@@ -80,14 +81,16 @@ async function readBodyWithinLimit(
       if (value) {
         totalBytes += value.byteLength;
         if (totalBytes > limitBytes) {
-          await reader.cancel();
+          try { await reader.cancel(); } catch { /* ignore */ }
           return { ok: false };
         }
         chunks.push(value);
       }
     }
+  } catch {
+    return { ok: false };
   } finally {
-    reader.releaseLock();
+    try { reader.releaseLock(); } catch { /* ignore */ }
   }
 
   if (totalBytes === 0) {
@@ -157,6 +160,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ error: "invalid_request" }, 400);
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    try { controller.abort(); } catch { /* ignore */ }
+  }, TELEGRAM_FETCH_TIMEOUT_MS);
   try {
     const tgResp = await fetch(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
@@ -167,6 +174,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           chat_id: tgId,
           text,
         }),
+        signal: controller.signal,
       },
     );
 
@@ -183,5 +191,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       err instanceof Error ? err.name : "unknown_error",
     );
     return jsonResponse({ error: "internal_server_error" }, 500);
+  } finally {
+    clearTimeout(timer);
   }
 });

@@ -1,6 +1,7 @@
-function switchTab(tab){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+tab).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='planet'){renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(tab==='signals')renderSignals();if(tab==='me')renderMe();}
+function switchTab(tab){if(isRec||recStarting)stopMyRecord(true);if(typeof cancelMatchTimers==='function')cancelMatchTimers();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));const targetView=document.getElementById('view-'+tab);if(targetView)targetView.classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='planet'){renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(tab==='signals')renderSignals();if(tab==='me')renderMe();}
 function setPlanetFilter(f,el){haptic();pFilter=f==='city'?'city':'all';document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===pFilter));renderRegion();renderOrbit();}
-const renderHeader=()=>{const el=document.getElementById('headerMood');if(el)el.textContent=te('mood',state.profile.mood);};
+function renderHeader(){const el=document.getElementById('headerMood');if(el)el.textContent=te('mood',state.profile.mood);}
+window.renderHeader=renderHeader;
 function renderRegion(){document.getElementById('regionLabel').textContent=te('city',state.region);document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
 let _lastOrbitSig='';
 function hasListenableVoice(s){
@@ -43,7 +44,7 @@ function renderOrbit(force){
   // 轨道数据与语言未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
   if(sig!==_lastOrbitSig||!box.childElementCount){
     _lastOrbitSig=sig;
-    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${avatarInner(s.avatar,s.avatarUrl)}</span><span class="os-label"><span data-i18n-user="1">${esc(te('name',s.name))}</span>${s.city?' · '+esc(te('city',s.city)):''}</span></button>`).join('');
+    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" data-sid="${esc(s.id)}" onclick="openSoulById(this.dataset.sid,false)"><span class="os-av" style="background:${safeBg(s.bg)}">${avatarInner(s.avatar,s.avatarUrl)}</span><span class="os-label"><span data-i18n-user="1">${esc(te('name',s.name))}</span>${s.city?' · '+esc(te('city',s.city)):''}</span></button>`).join('');
   }
 }
 function openRegionSheet(draftCustom){
@@ -113,24 +114,28 @@ function renderSignals(){
   let bodyHtml='';
 
   if(sigTab==='received'){
+    const busySet=window._ssRespondInFlight;
     bodyHtml=received.length?received.map(g=>{
-      const p=g.peer||{},pid=Number(p.tg_id)||0;
+      const p=g.peer||{},pid=Number(p.tg_id)||0,gid=Number(g.id)||0;
+      const busy=!!(busySet&&busySet.has(gid));
+      const dis=busy?' disabled':'';
       const cityTxt=p.city?esc(te('city',p.city))+' · ':'';
-      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${cityTxt}<span>${esc(t('signals.sent_you_heart'))}</span></div></div><div class="greet-actions"><button class="greet-btn-reject" onclick="event.stopPropagation();onRespondGreet(${Number(g.id)},'reject')">${esc(t('greet.reject'))}</button><button class="greet-btn-accept" onclick="event.stopPropagation();onRespondGreet(${Number(g.id)},'accept')">${esc(t('greet.accept'))}</button></div></div>`;
+      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${cityTxt}<span>${esc(t('signals.sent_you_heart'))}</span></div></div></div><div class="greet-foot"><div class="greet-actions"><button class="greet-btn-reject"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'reject',this)">${esc(t('greet.reject'))}</button><button class="greet-btn-accept"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'accept',this)">${esc(t('greet.accept'))}</button></div></div></div>`;
     }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.received_empty'))}</div>`;
   }else if(sigTab==='sent'){
     bodyHtml=sent.length?sent.map(g=>{
       const p=g.peer||{},pid=Number(p.tg_id)||0,isRej=g.status==='rejected';
-      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${esc(te('city',p.city||''))}</div></div><span class="greet-status-tag ${isRej?'rejected':''}">${esc(isRej?t('greet.declined'):t('greet.pending'))}</span></div>`;
+      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview-row"><div class="signal-preview">${esc(te('city',p.city||''))}</div><span class="greet-status-tag ${isRej?'rejected':''}">${esc(isRej?t('greet.declined'):t('greet.pending'))}</span></div></div></div></div>`;
     }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.sent_empty'))}</div>`;
   }else{
     const exListHtml=exchanged.length?exchanged.map(g=>{
       const p=g.peer||{},pid=Number(p.tg_id)||0;
-      const uname=(typeof g.tg_username==='string'&&g.tg_username.trim())?g.tg_username.trim().replace(/^@+/,''):((p&&typeof p.tg_username==='string'&&p.tg_username.trim())?p.tg_username.trim().replace(/^@+/,''):'');
-      const rowClick=uname?`openTelegramUser('${esc(uname)}')`:`showToast('greet.peer_no_username')`;
+      const rawU=(typeof g.tg_username==='string'&&g.tg_username.trim())?g.tg_username:((p&&typeof p.tg_username==='string'&&p.tg_username.trim())?p.tg_username:'');
+      const uname=sanitizeTgUname(rawU);
+      const rowAttrs=uname?` data-uname="${esc(uname)}" onclick="openTelegramUser(this.dataset.uname)"`:` onclick="showToast('greet.peer_no_username')"`;
       const handleHtml=uname?`<div class="greet-handle" data-i18n-user="1">@${esc(uname)}</div>`:`<div class="greet-no-handle">${esc(t('greet.peer_no_username'))}</div>`;
-      const actionHtml=uname?`<button class="greet-tg-btn" onclick="event.stopPropagation();openTelegramUser('${esc(uname)}')">${esc(t('greet.chat_tg'))}</button>`:`<button class="greet-tg-btn disabled" disabled>${esc(t('greet.no_username'))}</button>`;
-      return `<div class="greet-row" onclick="${rowClick}"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.responded_at||g.created_at))}</span></div>${handleHtml}</div><div class="greet-ex-actions">${actionHtml}<button class="chat-block-btn" onclick="event.stopPropagation();blockGreetPeer(${pid})">${esc(t('block.btn'))}</button></div></div>`;
+      const actionHtml=uname?`<button class="greet-tg-btn" data-uname="${esc(uname)}" onclick="event.stopPropagation();openTelegramUser(this.dataset.uname)">${esc(t('greet.chat_tg'))}</button>`:`<button class="greet-tg-btn disabled" disabled>${esc(t('greet.no_username'))}</button>`;
+      return `<div class="greet-row"${rowAttrs}><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.responded_at||g.created_at))}</span></div>${handleHtml}</div></div><div class="greet-foot"><div class="greet-ex-actions">${actionHtml}<button class="chat-block-btn" onclick="event.stopPropagation();blockGreetPeer(${pid})">${esc(t('block.btn'))}</button></div></div></div>`;
     }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.exchanged_empty'))}</div>`;
     bodyHtml=`<div class="scam-tip">${esc(t('signals.scam_tip'))}</div>${exListHtml}`;
   }

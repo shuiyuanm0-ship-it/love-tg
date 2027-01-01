@@ -200,6 +200,33 @@ function byteLength(str) {
   return textEncoder.encode(str).byteLength;
 }
 
+function safeSlice(str, max) {
+  if (typeof str !== "string") return "";
+  if (str.length <= max) return str;
+  let end = max;
+  const code = str.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) {
+    end -= 1;
+  }
+  return str.slice(0, end);
+}
+
+function hasDisallowedControlChars(str, allowNewline = false) {
+  if (typeof str !== "string") return false;
+  return allowNewline
+    ? /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(str)
+    : /[\u0000-\u001F\u007F]/.test(str);
+}
+
+const TG_USERNAME_RE = /^[a-zA-Z0-9_]{1,64}$/;
+
+function sanitizeTgUsername(raw) {
+  if (typeof raw !== "string") return null;
+  const clean = raw.trim().replace(/^@+/, "");
+  if (!clean || !TG_USERNAME_RE.test(clean)) return null;
+  return clean;
+}
+
 function isPlainObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -258,30 +285,34 @@ async function signAvatarPaths(storage, paths) {
     }
   }
   if (unique.length === 0) return urls;
-  const bucket = storage.from("avatars");
-  if (!bucket) return urls;
-  if (typeof bucket.createSignedUrls === "function") {
-    const { data, error } = await bucket.createSignedUrls(
-      unique,
-      AVATAR_SIGN_TTL_SEC,
-    );
-    if (!error && Array.isArray(data)) {
-      for (const item of data) {
-        if (item && item.path && item.signedUrl && !item.error) {
-          urls[item.path] = item.signedUrl;
+  try {
+    const bucket = storage.from("avatars");
+    if (!bucket) return urls;
+    if (typeof bucket.createSignedUrls === "function") {
+      const { data, error } = await bucket.createSignedUrls(
+        unique,
+        AVATAR_SIGN_TTL_SEC,
+      );
+      if (!error && Array.isArray(data)) {
+        for (const item of data) {
+          if (item && item.path && item.signedUrl && !item.error) {
+            urls[item.path] = item.signedUrl;
+          }
+        }
+      }
+    } else if (typeof bucket.createSignedUrl === "function") {
+      for (const p of unique) {
+        const { data, error } = await bucket.createSignedUrl(
+          p,
+          AVATAR_SIGN_TTL_SEC,
+        );
+        if (!error && data && data.signedUrl) {
+          urls[p] = data.signedUrl;
         }
       }
     }
-  } else if (typeof bucket.createSignedUrl === "function") {
-    for (const p of unique) {
-      const { data, error } = await bucket.createSignedUrl(
-        p,
-        AVATAR_SIGN_TTL_SEC,
-      );
-      if (!error && data && data.signedUrl) {
-        urls[p] = data.signedUrl;
-      }
-    }
+  } catch {
+    // Storage hiccup must not crash profile/pool/greet reads (emoji fallback applies)
   }
   return urls;
 }
@@ -290,18 +321,22 @@ function okResult(data, status = 200) {
   return { status, body: { ok: true, data } };
 }
 
-function errResult(error, status = 400) {
-  return { status, body: { ok: false, error } };
+function errResult(error, status = 400, extra = null) {
+  return { status, body: extra ? { ok: false, error, ...extra } : { ok: false, error } };
 }
 
-function getGreetDayStartIso(nowMs) {
+function getGreetDayStartMs(nowMs) {
   const shifted = new Date(nowMs + GREET_TZ_OFFSET_MS);
   const utcDayStartMs = Date.UTC(
     shifted.getUTCFullYear(),
     shifted.getUTCMonth(),
     shifted.getUTCDate(),
   );
-  return new Date(utcDayStartMs - GREET_TZ_OFFSET_MS).toISOString();
+  return utcDayStartMs - GREET_TZ_OFFSET_MS;
+}
+
+function getGreetDayStartIso(nowMs) {
+  return new Date(getGreetDayStartMs(nowMs)).toISOString();
 }
 
 function formatPublicPeer(p, fallbackId, includeUsername = false, avatarUrlMap = null) {
@@ -321,10 +356,7 @@ function formatPublicPeer(p, fallbackId, includeUsername = false, avatarUrlMap =
     voice_sec: approved ? p.voice_sec || 0 : 0,
   };
   if (includeUsername) {
-    const rawU =
-      p && typeof p.tg_username === "string" ? p.tg_username.trim() : "";
-    const clean = rawU.replace(/^@+/, "");
-    base.tg_username = clean || null;
+    base.tg_username = sanitizeTgUsername(p && p.tg_username);
   }
   return base;
 }
@@ -423,6 +455,38 @@ export function createGatewayHandler(deps) {
   // 内存限频表：key = `${tgId}:${action}` -> { count, resetAt }
   // 注意：Edge Function isolate 重启或扩缩容时该 Map 会清零。
   const rateStore = new Map();
+  // 单实例并发互斥锁：防止同一用户并发 send_greet 绕过每日限次或并发 respond_greet 重复发通知
+  const sendGreetLocks = new Map();
+  const respondGreetLocks = new Map();
+
+  async function withLock(lockMap, key, fn) {
+    const prev = lockMap.get(key) || Promise.resolve();
+    let release;
+    const next = new Promise((r) => {
+      release = r;
+    });
+    const tail = prev.then(() => next);
+    lockMap.set(key, tail);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (lockMap.get(key) === tail) {
+        lockMap.delete(key);
+      }
+    }
+  }
+
+  async function isCallerBanned(tgId) {
+    const { data, error } = await db
+      .from("soul_profiles")
+      .select("account_status")
+      .eq("tg_id", tgId)
+      .maybeSingle();
+    if (error) throw new Error("db_caller_status_failed");
+    return Boolean(data && data.account_status === "banned");
+  }
 
   function checkRateLimit(tgId, action) {
     const cfg = rateLimits[action];
@@ -481,11 +545,13 @@ export function createGatewayHandler(deps) {
           return errResult("invalid_target_gender", 400);
         }
 
+        const fallbackName =
+          typeof user.first_name === "string"
+            ? safeSlice(user.first_name.trim(), 32) || "灵魂旅人"
+            : "灵魂旅人";
         const rawName =
-          payload.name !== undefined
-            ? payload.name
-            : user.first_name || "灵魂旅人";
-        if (typeof rawName !== "string") {
+          payload.name !== undefined ? payload.name : fallbackName;
+        if (typeof rawName !== "string" || hasDisallowedControlChars(rawName)) {
           return errResult("invalid_name", 400);
         }
         const name = rawName.trim();
@@ -499,7 +565,7 @@ export function createGatewayHandler(deps) {
         }
 
         const rawCity = payload.city !== undefined ? payload.city : "仰光";
-        if (typeof rawCity !== "string") {
+        if (typeof rawCity !== "string" || hasDisallowedControlChars(rawCity)) {
           return errResult("invalid_city", 400);
         }
         const city = rawCity.trim();
@@ -509,7 +575,7 @@ export function createGatewayHandler(deps) {
 
         const rawMood =
           payload.mood !== undefined ? payload.mood : "深夜失眠中";
-        if (typeof rawMood !== "string") {
+        if (typeof rawMood !== "string" || hasDisallowedControlChars(rawMood)) {
           return errResult("invalid_mood", 400);
         }
         const mood = rawMood.trim();
@@ -518,7 +584,7 @@ export function createGatewayHandler(deps) {
         }
 
         const rawBio = payload.bio !== undefined ? payload.bio : "";
-        if (typeof rawBio !== "string") {
+        if (typeof rawBio !== "string" || hasDisallowedControlChars(rawBio, true)) {
           return errResult("invalid_bio", 400);
         }
         const bio = rawBio.trim();
@@ -533,7 +599,7 @@ export function createGatewayHandler(deps) {
           }
           const seen = new Set();
           for (const t of payload.tags) {
-            if (typeof t !== "string") {
+            if (typeof t !== "string" || hasDisallowedControlChars(t)) {
               return errResult("invalid_tags", 400);
             }
             const trimmed = t.trim();
@@ -643,10 +709,7 @@ export function createGatewayHandler(deps) {
           (ALLOWED_LANGUAGES.has(existingLang) ? existingLang : DEFAULT_LANGUAGE);
 
         // tg_username 严格取验签后的 Telegram user，不信任客户端 payload
-        const tgUsername =
-          typeof user.username === "string" && user.username.trim().length > 0
-            ? user.username.trim().slice(0, 64)
-            : null;
+        const tgUsername = sanitizeTgUsername(user.username);
 
         const rowToSave = {
           tg_id: tgId,
@@ -697,6 +760,9 @@ export function createGatewayHandler(deps) {
         if (!ALLOWED_LANGUAGES.has(language)) {
           return errResult("invalid_language", 400);
         }
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
+        }
         const { data: updated, error: updErr } = await db
           .from("soul_profiles")
           .update({ language, updated_at: nowIso })
@@ -731,6 +797,9 @@ export function createGatewayHandler(deps) {
           genderFilter = payload.gender;
         }
 
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
+        }
         const blocked = await getBidirectionalBlockSet(db, tgId);
         const fetchLimit = Math.min(100, limit + blocked.size);
 
@@ -788,7 +857,7 @@ export function createGatewayHandler(deps) {
         if (!targetTgId || targetTgId === tgId) {
           return errResult("invalid_target", 400);
         }
-        if (typeof payload.content !== "string") {
+        if (typeof payload.content !== "string" || hasDisallowedControlChars(payload.content, true)) {
           return errResult("invalid_content", 400);
         }
         const content = payload.content.trim();
@@ -798,7 +867,7 @@ export function createGatewayHandler(deps) {
 
         const guard = guardMessage(content);
         if (!guard.ok) {
-          return errResult("content_blocked", 400);
+          return errResult("content_blocked", 400, { reason: guard.reason });
         }
 
         const { data: profiles, error: profErr } = await db
@@ -954,6 +1023,9 @@ export function createGatewayHandler(deps) {
           ? profiles.find((p) => Number(p.tg_id) === targetTgId)
           : null;
         if (!me) return errResult("profile_required", 403);
+        if (me.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
         if (!target || target.account_status !== "active") {
           return errResult("target_unavailable", 404);
         }
@@ -984,6 +1056,9 @@ export function createGatewayHandler(deps) {
           limit = Math.min(50, payload.limit);
         }
 
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
+        }
         const blocked = await getBidirectionalBlockSet(db, tgId);
         const { data: rows, error } = await db
           .from("soul_voice_listens")
@@ -1046,15 +1121,19 @@ export function createGatewayHandler(deps) {
 
         const { data: profiles, error: profErr } = await db
           .from("soul_profiles")
-          .select("tg_id")
+          .select("tg_id,account_status")
           .in("tg_id", [tgId, targetTgId]);
         if (profErr) throw new Error("db_report_profiles_failed");
 
-        const hasMe = Array.isArray(profiles) &&
-          profiles.some((p) => Number(p.tg_id) === tgId);
+        const me = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === tgId)
+          : null;
         const hasTarget = Array.isArray(profiles) &&
           profiles.some((p) => Number(p.tg_id) === targetTgId);
-        if (!hasMe) return errResult("profile_required", 403);
+        if (!me) return errResult("profile_required", 403);
+        if (me.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
         if (!hasTarget) return errResult("target_unavailable", 404);
 
         const { error } = await db.from("soul_reports").upsert(
@@ -1073,15 +1152,19 @@ export function createGatewayHandler(deps) {
 
         const { data: profiles, error: profErr } = await db
           .from("soul_profiles")
-          .select("tg_id")
+          .select("tg_id,account_status")
           .in("tg_id", [tgId, targetTgId]);
         if (profErr) throw new Error("db_block_profiles_failed");
 
-        const hasMe = Array.isArray(profiles) &&
-          profiles.some((p) => Number(p.tg_id) === tgId);
+        const me = Array.isArray(profiles)
+          ? profiles.find((p) => Number(p.tg_id) === tgId)
+          : null;
         const hasTarget = Array.isArray(profiles) &&
           profiles.some((p) => Number(p.tg_id) === targetTgId);
-        if (!hasMe) return errResult("profile_required", 403);
+        if (!me) return errResult("profile_required", 403);
+        if (me.account_status === "banned") {
+          return errResult("account_banned", 403);
+        }
         if (!hasTarget) return errResult("target_unavailable", 404);
 
         const { error } = await db.from("soul_blocks").upsert(
@@ -1096,6 +1179,9 @@ export function createGatewayHandler(deps) {
         const targetTgId = parseTargetTgId(payload);
         if (!targetTgId || targetTgId === tgId) {
           return errResult("invalid_target", 400);
+        }
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
         }
         const { error } = await db
           .from("soul_blocks")
@@ -1153,7 +1239,8 @@ export function createGatewayHandler(deps) {
           return errResult("account_banned", 403);
         }
 
-        const path = `${tgId}/${nowMs}.${ext}`;
+        const randSuffix = Math.random().toString(36).slice(2, 8);
+        const path = `${tgId}/${nowMs}_${randSuffix}.${ext}`;
         const { data, error } = await storage
           .from("voices")
           .createSignedUploadUrl(path);
@@ -1221,6 +1308,9 @@ export function createGatewayHandler(deps) {
           payload.paths.length > 31
         ) {
           return errResult("invalid_paths", 400);
+        }
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
         }
 
         const ownPaths = [];
@@ -1318,106 +1408,111 @@ export function createGatewayHandler(deps) {
           return errResult("invalid_target", 400);
         }
 
-        const { data: profiles, error: profErr } = await db
-          .from("soul_profiles")
-          .select("tg_id,account_status,language")
-          .in("tg_id", [tgId, targetTgId]);
-        if (profErr) throw new Error("db_send_greet_profiles_failed");
+        return await withLock(sendGreetLocks, tgId, async () => {
+          const { data: profiles, error: profErr } = await db
+            .from("soul_profiles")
+            .select("tg_id,account_status,language")
+            .in("tg_id", [tgId, targetTgId]);
+          if (profErr) throw new Error("db_send_greet_profiles_failed");
 
-        const sender = Array.isArray(profiles)
-          ? profiles.find((p) => Number(p.tg_id) === tgId)
-          : null;
-        const target = Array.isArray(profiles)
-          ? profiles.find((p) => Number(p.tg_id) === targetTgId)
-          : null;
+          const sender = Array.isArray(profiles)
+            ? profiles.find((p) => Number(p.tg_id) === tgId)
+            : null;
+          const target = Array.isArray(profiles)
+            ? profiles.find((p) => Number(p.tg_id) === targetTgId)
+            : null;
 
-        if (!sender) {
-          return errResult("profile_required", 403);
-        }
-        if (sender.account_status === "banned") {
-          return errResult("account_banned", 403);
-        }
-        if (!target || target.account_status !== "active") {
-          return errResult("target_unavailable", 404);
-        }
-
-        const blocked = await getBidirectionalBlockSet(db, tgId);
-        if (blocked.has(targetTgId)) {
-          return errResult("blocked", 403);
-        }
-
-        // 同发送者对同接收者 pending/accepted 去重；若反向已 accepted 也视为已交换
-        const { data: existingGreets, error: exGreetErr } = await db
-          .from("soul_greets")
-          .select("id,sender_tg_id,receiver_tg_id,status")
-          .in("sender_tg_id", [tgId, targetTgId])
-          .in("receiver_tg_id", [tgId, targetTgId])
-          .in("status", ["pending", "accepted"]);
-        if (exGreetErr) throw new Error("db_send_greet_dedupe_failed");
-
-        if (Array.isArray(existingGreets)) {
-          const dup = existingGreets.find(
-            (g) =>
-              (Number(g.sender_tg_id) === tgId &&
-                Number(g.receiver_tg_id) === targetTgId) ||
-              g.status === "accepted",
-          );
-          if (dup) {
-            return errResult("already_greeted", 409);
+          if (!sender) {
+            return errResult("profile_required", 403);
           }
-        }
-
-        // 每日限 10 次服务端计数（按仰光时间 Asia/Yangon UTC+06:30 自然日 00:00 起算）
-        const dayStartIso = getGreetDayStartIso(nowMs);
-        const { data: todayRows, error: cntErr } = await db
-          .from("soul_greets")
-          .select("id")
-          .eq("sender_tg_id", tgId)
-          .gte("created_at", dayStartIso);
-        if (cntErr) throw new Error("db_send_greet_count_failed");
-
-        const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
-        if (todayCount >= DAILY_GREET_LIMIT) {
-          return errResult("daily_greet_limit", 429);
-        }
-
-        const { data: inserted, error: insErr } = await db
-          .from("soul_greets")
-          .insert({
-            sender_tg_id: tgId,
-            receiver_tg_id: targetTgId,
-            status: "pending",
-            created_at: nowIso,
-          })
-          .select("id,sender_tg_id,receiver_tg_id,status,created_at")
-          .maybeSingle();
-        if (insErr) {
-          if (insErr.code === "23505") {
-            return errResult("already_greeted", 409);
+          if (sender.account_status === "banned") {
+            return errResult("account_banned", 403);
           }
-          throw new Error("db_send_greet_insert_failed");
-        }
+          if (!target || target.account_status !== "active") {
+            return errResult("target_unavailable", 404);
+          }
 
-        // 新建 pending greet 成功后静默通知接收方（403/超时/网络异常均不影响主流程）
-        if (sendBotNotify) {
-          await sendBotNotify(
-            buildGreetNotifyPayload("greet_received", targetTgId, target),
-          );
-        }
+          const blocked = await getBidirectionalBlockSet(db, tgId);
+          if (blocked.has(targetTgId)) {
+            return errResult("blocked", 403);
+          }
 
-        return okResult({
-          ...(inserted || {
-            sender_tg_id: tgId,
-            receiver_tg_id: targetTgId,
-            status: "pending",
-            created_at: nowIso,
-          }),
-          daily_used: todayCount + 1,
-          daily_limit: DAILY_GREET_LIMIT,
+          // 同发送者对同接收者 pending/accepted 去重；若反向已 accepted 也视为已交换
+          const { data: existingGreets, error: exGreetErr } = await db
+            .from("soul_greets")
+            .select("id,sender_tg_id,receiver_tg_id,status")
+            .in("sender_tg_id", [tgId, targetTgId])
+            .in("receiver_tg_id", [tgId, targetTgId])
+            .in("status", ["pending", "accepted"]);
+          if (exGreetErr) throw new Error("db_send_greet_dedupe_failed");
+
+          if (Array.isArray(existingGreets)) {
+            const dup = existingGreets.find(
+              (g) =>
+                (Number(g.sender_tg_id) === tgId &&
+                  Number(g.receiver_tg_id) === targetTgId) ||
+                g.status === "accepted",
+            );
+            if (dup) {
+              return errResult("already_greeted", 409);
+            }
+          }
+
+          // 每日限 10 次服务端计数（按仰光时间 Asia/Yangon UTC+06:30 自然日 00:00 起算）
+          const dayStartIso = getGreetDayStartIso(nowMs);
+          const { data: todayRows, error: cntErr } = await db
+            .from("soul_greets")
+            .select("id")
+            .eq("sender_tg_id", tgId)
+            .gte("created_at", dayStartIso);
+          if (cntErr) throw new Error("db_send_greet_count_failed");
+
+          const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
+          if (todayCount >= DAILY_GREET_LIMIT) {
+            return errResult("daily_greet_limit", 429);
+          }
+
+          const { data: inserted, error: insErr } = await db
+            .from("soul_greets")
+            .insert({
+              sender_tg_id: tgId,
+              receiver_tg_id: targetTgId,
+              status: "pending",
+              created_at: nowIso,
+            })
+            .select("id,sender_tg_id,receiver_tg_id,status,created_at")
+            .maybeSingle();
+          if (insErr) {
+            if (insErr.code === "23505") {
+              return errResult("already_greeted", 409);
+            }
+            throw new Error("db_send_greet_insert_failed");
+          }
+
+          // 新建 pending greet 成功后静默通知接收方（403/超时/网络异常均不影响主流程）
+          if (sendBotNotify) {
+            await sendBotNotify(
+              buildGreetNotifyPayload("greet_received", targetTgId, target),
+            );
+          }
+
+          return okResult({
+            ...(inserted || {
+              sender_tg_id: tgId,
+              receiver_tg_id: targetTgId,
+              status: "pending",
+              created_at: nowIso,
+            }),
+            daily_used: todayCount + 1,
+            daily_limit: DAILY_GREET_LIMIT,
+          });
         });
       }
 
       case "list_greets": {
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
+        }
         const blocked = await getBidirectionalBlockSet(db, tgId);
         const { data: rows, error } = await db
           .from("soul_greets")
@@ -1427,11 +1522,11 @@ export function createGatewayHandler(deps) {
           .limit(200);
         if (error) throw new Error("db_list_greets_failed");
 
-        const dayStartIso = getGreetDayStartIso(nowMs);
+        const dayStartMs = getGreetDayStartMs(nowMs);
         let dailyUsed = 0;
 
-        const receivedRows = [];
-        const sentRows = [];
+        const rawReceivedRows = [];
+        const rawSentRows = [];
         const exchangedRows = [];
         const exchangedPeerSet = new Set();
         const nonExchangedPeerSet = new Set();
@@ -1441,8 +1536,11 @@ export function createGatewayHandler(deps) {
             const senderId = Number(g.sender_tg_id);
             const receiverId = Number(g.receiver_tg_id);
             const isOut = senderId === tgId;
-            if (isOut && typeof g.created_at === "string" && g.created_at >= dayStartIso) {
-              dailyUsed += 1;
+            if (isOut && typeof g.created_at === "string") {
+              const createdMs = Date.parse(g.created_at);
+              if (Number.isFinite(createdMs) && createdMs >= dayStartMs) {
+                dailyUsed += 1;
+              }
             }
             const peerId = isOut ? receiverId : senderId;
             if (!isPositiveSafeInt(peerId) || blocked.has(peerId)) continue;
@@ -1454,12 +1552,22 @@ export function createGatewayHandler(deps) {
               }
             } else if (!isOut && g.status === "pending") {
               nonExchangedPeerSet.add(peerId);
-              receivedRows.push({ ...g, _peerId: peerId });
+              rawReceivedRows.push({ ...g, _peerId: peerId });
             } else if (isOut) {
               nonExchangedPeerSet.add(peerId);
-              sentRows.push({ ...g, _peerId: peerId });
+              rawSentRows.push({ ...g, _peerId: peerId });
             }
           }
+        }
+
+        // 已交换的对端不再重复出现在 received/sent；sent 按对端去重保留最新一条
+        const receivedRows = rawReceivedRows.filter((g) => !exchangedPeerSet.has(g._peerId));
+        const seenSentPeers = new Set();
+        const sentRows = [];
+        for (const g of rawSentRows) {
+          if (exchangedPeerSet.has(g._peerId) || seenSentPeers.has(g._peerId)) continue;
+          seenSentPeers.add(g._peerId);
+          sentRows.push(g);
         }
 
         const publicPeerMap = new Map();
@@ -1470,7 +1578,7 @@ export function createGatewayHandler(deps) {
           // 未同意的用户绝不查询 tg_username
           const { data: peers, error: pErr } = await db
             .from("soul_profiles")
-            .select(POOL_SELECT_COLS)
+            .select(`${POOL_SELECT_COLS},account_status`)
             .in("tg_id", nonExchangedIds);
           if (pErr) throw new Error("db_list_greets_peers_failed");
           if (Array.isArray(peers)) {
@@ -1486,7 +1594,7 @@ export function createGatewayHandler(deps) {
           // 仅双方已同意（exchanged）才查询并返回 tg_username
           const { data: exPeers, error: exErr } = await db
             .from("soul_profiles")
-            .select(`${POOL_SELECT_COLS},tg_username`)
+            .select(`${POOL_SELECT_COLS},tg_username,account_status`)
             .in("tg_id", exchangedIds);
           if (exErr) throw new Error("db_list_greets_exchanged_peers_failed");
           if (Array.isArray(exPeers)) {
@@ -1498,52 +1606,62 @@ export function createGatewayHandler(deps) {
 
         const getPeerRow = (id) =>
           publicPeerMap.get(id) || exchangedPeerMap.get(id) || null;
+        const isPeerNotBanned = (id) => {
+          const p = getPeerRow(id);
+          return !(p && p.account_status === "banned");
+        };
 
         const greetAvatarPaths = [];
         for (const p of publicPeerMap.values()) {
-          if (p && p.avatar_status === "approved" && p.avatar_path) {
+          if (p && p.account_status !== "banned" && p.avatar_status === "approved" && p.avatar_path) {
             greetAvatarPaths.push(p.avatar_path);
           }
         }
         for (const p of exchangedPeerMap.values()) {
-          if (p && p.avatar_status === "approved" && p.avatar_path) {
+          if (p && p.account_status !== "banned" && p.avatar_status === "approved" && p.avatar_path) {
             greetAvatarPaths.push(p.avatar_path);
           }
         }
         const avatarUrls = await signAvatarPaths(storage, greetAvatarPaths);
 
-        const received = receivedRows.map((g) => ({
-          id: g.id,
-          status: "pending",
-          created_at: g.created_at,
-          peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
-        }));
-
-        const sent = sentRows.map((g) => ({
-          id: g.id,
-          status: g.status,
-          created_at: g.created_at,
-          responded_at: g.responded_at || null,
-          peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
-        }));
-
-        const exchanged = exchangedRows.map((g) => {
-          const peer = formatPublicPeer(
-            exchangedPeerMap.get(g._peerId) || null,
-            g._peerId,
-            true,
-            avatarUrls,
-          );
-          return {
+        const received = receivedRows
+          .filter((g) => isPeerNotBanned(g._peerId))
+          .map((g) => ({
             id: g.id,
-            status: "accepted",
+            status: "pending",
+            created_at: g.created_at,
+            peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
+          }));
+
+        const sent = sentRows
+          .filter((g) => isPeerNotBanned(g._peerId))
+          .map((g) => ({
+            id: g.id,
+            status: g.status,
             created_at: g.created_at,
             responded_at: g.responded_at || null,
-            direction: g._isOut ? "out" : "in",
-            tg_username: peer.tg_username,
-            peer,
-          };
-        });
+            peer: formatPublicPeer(getPeerRow(g._peerId), g._peerId, false, avatarUrls),
+          }));
+
+        const exchanged = exchangedRows
+          .filter((g) => isPeerNotBanned(g._peerId))
+          .map((g) => {
+            const peer = formatPublicPeer(
+              exchangedPeerMap.get(g._peerId) || null,
+              g._peerId,
+              true,
+              avatarUrls,
+            );
+            return {
+              id: g.id,
+              status: "accepted",
+              created_at: g.created_at,
+              responded_at: g.responded_at || null,
+              direction: g._isOut ? "out" : "in",
+              tg_username: peer.tg_username,
+              peer,
+            };
+          });
 
         return okResult({
           received,
@@ -1565,88 +1683,97 @@ export function createGatewayHandler(deps) {
           return errResult("invalid_decision", 400);
         }
 
-        const { data: greet, error: gErr } = await db
-          .from("soul_greets")
-          .select("id,sender_tg_id,receiver_tg_id,status,created_at")
-          .eq("id", greetId)
-          .maybeSingle();
-        if (gErr) throw new Error("db_respond_greet_read_failed");
-        if (!greet) {
-          return errResult("greet_not_found", 404);
-        }
-        if (Number(greet.receiver_tg_id) !== tgId) {
-          return errResult("forbidden", 403);
-        }
-        if (greet.status !== "pending") {
-          return errResult("greet_already_responded", 409);
-        }
+        return await withLock(respondGreetLocks, greetId, async () => {
+          const { data: greet, error: gErr } = await db
+            .from("soul_greets")
+            .select("id,sender_tg_id,receiver_tg_id,status,created_at")
+            .eq("id", greetId)
+            .maybeSingle();
+          if (gErr) throw new Error("db_respond_greet_read_failed");
+          if (!greet) {
+            return errResult("greet_not_found", 404);
+          }
+          if (Number(greet.receiver_tg_id) !== tgId) {
+            return errResult("forbidden", 403);
+          }
+          if (greet.status !== "pending") {
+            return errResult("greet_already_responded", 409);
+          }
 
-        const senderId = Number(greet.sender_tg_id);
-        const blocked = await getBidirectionalBlockSet(db, tgId);
-        if (blocked.has(senderId)) {
-          return errResult("blocked", 403);
-        }
+          const senderId = Number(greet.sender_tg_id);
+          const blocked = await getBidirectionalBlockSet(db, tgId);
+          if (blocked.has(senderId)) {
+            return errResult("blocked", 403);
+          }
 
-        const { data: meRow, error: meErr } = await db
-          .from("soul_profiles")
-          .select("tg_id,account_status")
-          .eq("tg_id", tgId)
-          .maybeSingle();
-        if (meErr) throw new Error("db_respond_greet_me_failed");
-        if (!meRow) {
-          return errResult("profile_required", 403);
-        }
-        if (meRow.account_status === "banned") {
-          return errResult("account_banned", 403);
-        }
+          const { data: meRow, error: meErr } = await db
+            .from("soul_profiles")
+            .select("tg_id,account_status")
+            .eq("tg_id", tgId)
+            .maybeSingle();
+          if (meErr) throw new Error("db_respond_greet_me_failed");
+          if (!meRow) {
+            return errResult("profile_required", 403);
+          }
+          if (meRow.account_status === "banned") {
+            return errResult("account_banned", 403);
+          }
 
-        const nextStatus = decision === "accept" ? "accepted" : "rejected";
-        const { data: updatedRows, error: updErr } = await db
-          .from("soul_greets")
-          .update({ status: nextStatus, responded_at: nowIso })
-          .eq("id", greetId)
-          .eq("receiver_tg_id", tgId)
-          .eq("status", "pending")
-          .select("id");
-        if (updErr) throw new Error("db_respond_greet_update_failed");
-        if (Array.isArray(updatedRows) && updatedRows.length === 0) {
-          return errResult("greet_already_responded", 409);
-        }
+          let senderProf = null;
+          if (decision === "accept") {
+            // 同意前先确认发送方未被封禁，避免向封禁账号交换用户名
+            const { data: sp, error: spErr } = await db
+              .from("soul_profiles")
+              .select(`${POOL_SELECT_COLS},tg_username,language,account_status`)
+              .eq("tg_id", senderId)
+              .maybeSingle();
+            if (spErr) throw new Error("db_respond_greet_peer_failed");
+            if (!sp || sp.account_status === "banned") {
+              return errResult("target_unavailable", 404);
+            }
+            senderProf = sp;
+          }
 
-        if (nextStatus === "rejected") {
+          const nextStatus = decision === "accept" ? "accepted" : "rejected";
+          const { data: updatedRows, error: updErr } = await db
+            .from("soul_greets")
+            .update({ status: nextStatus, responded_at: nowIso })
+            .eq("id", greetId)
+            .eq("receiver_tg_id", tgId)
+            .eq("status", "pending")
+            .select("id");
+          if (updErr) throw new Error("db_respond_greet_update_failed");
+          if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+            return errResult("greet_already_responded", 409);
+          }
+
+          if (nextStatus === "rejected") {
+            return okResult({
+              id: greet.id,
+              status: "rejected",
+              responded_at: nowIso,
+            });
+          }
+
+          // 同意成功后静默通知发送方（403/超时/网络异常均不影响主流程）
+          if (sendBotNotify) {
+            await sendBotNotify(
+              buildGreetNotifyPayload("greet_accepted", senderId, senderProf),
+            );
+          }
+
+          const respAvatarUrls =
+            senderProf && senderProf.avatar_status === "approved" && senderProf.avatar_path
+              ? await signAvatarPaths(storage, [senderProf.avatar_path])
+              : {};
+          const peer = formatPublicPeer(senderProf, senderId, true, respAvatarUrls);
           return okResult({
             id: greet.id,
-            status: "rejected",
+            status: "accepted",
             responded_at: nowIso,
+            tg_username: peer.tg_username,
+            peer,
           });
-        }
-
-        // 同意后仅返回对方公开档案 + tg_username（无用户名时为 null）；同步读取 language 用于通知文案
-        const { data: senderProf, error: spErr } = await db
-          .from("soul_profiles")
-          .select(`${POOL_SELECT_COLS},tg_username,language`)
-          .eq("tg_id", senderId)
-          .maybeSingle();
-        if (spErr) throw new Error("db_respond_greet_peer_failed");
-
-        // 同意成功后静默通知发送方（403/超时/网络异常均不影响主流程）
-        if (sendBotNotify) {
-          await sendBotNotify(
-            buildGreetNotifyPayload("greet_accepted", senderId, senderProf),
-          );
-        }
-
-        const respAvatarUrls =
-          senderProf && senderProf.avatar_status === "approved" && senderProf.avatar_path
-            ? await signAvatarPaths(storage, [senderProf.avatar_path])
-            : {};
-        const peer = formatPublicPeer(senderProf, senderId, true, respAvatarUrls);
-        return okResult({
-          id: greet.id,
-          status: "accepted",
-          responded_at: nowIso,
-          tg_username: peer.tg_username,
-          peer,
         });
       }
 
@@ -1696,15 +1823,19 @@ export function createGatewayHandler(deps) {
       };
     }
 
-    if (
-      typeof reqCtx.rawBody !== "string" ||
-      reqCtx.rawBody.length === 0 ||
-      byteLength(reqCtx.rawBody) > MAX_BODY_BYTES
-    ) {
+    if (typeof reqCtx.rawBody !== "string" || reqCtx.rawBody.length === 0) {
       return {
         status: 400,
         headers: jsonHeaders,
         body: { ok: false, error: "invalid_request" },
+      };
+    }
+
+    if (byteLength(reqCtx.rawBody) > MAX_BODY_BYTES) {
+      return {
+        status: 413,
+        headers: jsonHeaders,
+        body: { ok: false, error: "payload_too_large" },
       };
     }
 

@@ -3,6 +3,7 @@
   const SB_KEY = 'sb_publishable_g4GLP2s1m5QBiIKHl7jvmg_HwhptCUt';
   const GATEWAY_URL = SB_URL + '/functions/v1/telegram-api';
   const REQUEST_TIMEOUT_MS = 10000;
+  const UPLOAD_TIMEOUT_MS = 20000;
   const VOICE_SIGN_TTL_SEC = 3600;
   const GREET_POLL_MS = 5000;
   const LISTEN_POLL_MS = 15000;
@@ -71,8 +72,22 @@
   let knownReceivedIds = null;
   let knownExchangedIds = null;
   const selfAcceptedGreetIds = new Set();
+  const sendGreetInFlight = new Set();
+  const respondGreetInFlight = new Set();
+  window._ssRespondInFlight = respondGreetInFlight;
+  let voicePlayReqSeq = 0;
   let lastListenCount = null;
   let poolLoadedOnce = false;
+
+  async function fetchWithTimeout(url, init, timeoutMs) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || UPLOAD_TIMEOUT_MS) : null;
+    try {
+      return await fetch(url, { ...(init || {}), signal: ctrl ? ctrl.signal : undefined });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
 
   const BG_LIST = [
     'linear-gradient(135deg,#312e81,#1e3a8a)',
@@ -354,7 +369,35 @@
     const map = await signVoicesBatch([rel], opts);
     return map.get(rel) || null;
   }
+  function getValidCachedVoiceUrl(path) {
+    const rel = resolveVoicePath(path);
+    if (!rel) return null;
+    const cached = voiceSignCache.get(rel);
+    if (cached && cached.exp > Date.now() + 60000) return cached.url;
+    return null;
+  }
   window.ssSignVoice = signVoice;
+  window.ssGetMyVoicePath = () => resolveVoicePath(cloudVoiceUrl);
+  window.ssResignMyVoice = async () => {
+    const rel = resolveVoicePath(cloudVoiceUrl);
+    if (!rel || !isAuthed) return null;
+    const fresh = await signVoice(rel, { force: true, notifyError: false });
+    if (fresh) myUrl = fresh;
+    return fresh;
+  };
+  window.ssEnsureMyVoiceUrl = async () => {
+    if (myUrl && myUrl.startsWith('blob:')) return myUrl;
+    const rel = resolveVoicePath(cloudVoiceUrl);
+    if (!rel || !isAuthed) return myUrl;
+    const cached = getValidCachedVoiceUrl(rel);
+    if (cached) {
+      myUrl = cached;
+      return cached;
+    }
+    const fresh = await signVoice(rel, { notifyError: false });
+    if (fresh) myUrl = fresh;
+    return myUrl;
+  };
 
   // 拉黑名单（内存 Set + localStorage 持久化）
   const blockedIds = new Set();
@@ -495,14 +538,20 @@
     const voiceSec = voicePath ? Math.min(60, Math.max(0, Math.round(myDur || 0))) : 0;
     const tags = Array.isArray(p.tags) ? p.tags.slice(0, 4) : [];
 
+    const _cut = typeof safeSlice === 'function' ? safeSlice : (s, m) => String(s || '').slice(0, m);
+    const _clean = typeof stripCtrl === 'function' ? stripCtrl : (s) => String(s || '');
+    const cleanName = _cut(_clean(p.name || '灵魂旅人').trim(), 32) || '灵魂旅人';
+    const cleanCity = _cut(_clean(p.city || state.region || '仰光').trim(), 32) || '仰光';
+    const cleanMood = _cut(_clean(p.mood || '深夜失眠中').trim(), 32) || '深夜失眠中';
+    const cleanBio = _cut(_clean(p.bio || '', true).trim(), 200);
     const payload = {
-      name: (p.name || '灵魂旅人').slice(0, 32),
+      name: cleanName,
       avatar: p.avatar || '🦊',
       gender: p.gender,
       target_gender: p.targetGender,
-      city: (p.city || state.region || '仰光').slice(0, 32),
-      mood: (p.mood || '深夜失眠中').slice(0, 32),
-      bio: (p.bio || '').slice(0, 200),
+      city: cleanCity,
+      mood: cleanMood,
+      bio: cleanBio,
       tags,
       language: getCurrentLang(),
       voice_path: voicePath,
@@ -557,11 +606,11 @@
       return { ok: false };
     }
     try {
-      const putRes = await fetch(upRes.data.signedUrl, {
+      const putRes = await fetchWithTimeout(upRes.data.signedUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'image/jpeg' },
         body: blob
-      });
+      }, UPLOAD_TIMEOUT_MS);
       if (!putRes.ok) {
         showToast('avatar.upload_failed');
         return { ok: false };
@@ -581,9 +630,10 @@
   };
 
   function applyMeProfile(me) {
-    if (!me) return null;
+    if (!me || typeof me !== 'object' || Array.isArray(me)) return null;
     if (me.tg_id != null && Number.isFinite(Number(me.tg_id))) {
       myTgId = Number(me.tg_id);
+      state.ownerTgId = myTgId;
     }
     state.setupDone = true;
     state.region = me.city || state.region;
@@ -702,18 +752,27 @@
             if (soul.avatar && g.peer.avatar !== soul.avatar) { g.peer.avatar = soul.avatar; stateChanged = true; }
             if (soul.avatarUrl !== undefined && g.peer.avatar_url !== soul.avatarUrl) { g.peer.avatar_url = soul.avatarUrl; stateChanged = true; }
             if (soul.city && g.peer.city !== soul.city) { g.peer.city = soul.city; stateChanged = true; }
-            if (soul.voicePath && g.peer.voice_path !== soul.voicePath) { g.peer.voice_path = soul.voicePath; stateChanged = true; }
-            if (soul.voicePath && soul.sec && g.peer.voice_sec !== soul.sec) { g.peer.voice_sec = soul.sec; stateChanged = true; }
+            const nextVp = soul.voicePath || null;
+            const nextVs = nextVp ? (soul.sec || 0) : 0;
+            if ((g.peer.voice_path || null) !== nextVp) { g.peer.voice_path = nextVp; stateChanged = true; }
+            if ((g.peer.voice_sec || 0) !== nextVs) { g.peer.voice_sec = nextVs; stateChanged = true; }
           });
         });
       }
       if (activeSoul && activeSoul.tgId) {
         const cur = byTgId.get(Number(activeSoul.tgId));
         if (cur) {
+          activeSoul.name = cur.name;
+          activeSoul.avatar = cur.avatar;
+          activeSoul.avatarUrl = cur.avatarUrl;
+          activeSoul.city = cur.city;
+          activeSoul.planet = cur.planet;
+          activeSoul.bio = cur.bio;
           activeSoul.voicePath = cur.voicePath;
           activeSoul.voiceUrl = cur.voiceUrl;
           activeSoul.sec = cur.sec;
           activeSoul.voiceStatus = cur.voiceStatus;
+          if (typeof window.ssSyncOpenCard === 'function') window.ssSyncOpenCard(activeSoul);
         }
       }
       if (Array.isArray(state.heardBy)) {
@@ -769,14 +828,18 @@
       const rows = Array.isArray(res.data) ? res.data : [];
       const list = rows
         .filter(r => r && !blockedIds.has(Number(r.listener_tg_id)))
-        .map(r => ({
-          tgId: r.listener_tg_id,
-          name: r.name || '神秘灵魂',
-          avatar: r.avatar || '🦊',
-          avatarUrl: r.avatar_url || null,
-          bg: pickBg(r.listener_tg_id),
-          time: new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        }));
+        .map(r => {
+          const dt = r.created_at ? new Date(r.created_at) : null;
+          const timeStr = (dt && !isNaN(dt.getTime())) ? dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          return {
+            tgId: r.listener_tg_id,
+            name: r.name || '神秘灵魂',
+            avatar: r.avatar || '🦊',
+            avatarUrl: r.avatar_url || null,
+            bg: pickBg(r.listener_tg_id),
+            time: timeStr
+          };
+        });
 
       if (isPoll && lastListenCount !== null && list.length > lastListenCount) {
         showToast('voice.someone_heard');
@@ -858,6 +921,20 @@
         dailyUsed: Number(d.daily_used) || 0,
         dailyLimit: Number(d.daily_limit) || 10
       };
+      if (activeSoul && activeSoul.tgId) {
+        const tid = Number(activeSoul.tgId);
+        const allG = [...received, ...sent, ...exchanged];
+        const hit = allG.find(g => g && g.peer && Number(g.peer.tg_id) === tid);
+        if (hit && hit.peer) {
+          if (hit.peer.name) activeSoul.name = hit.peer.name;
+          if (hit.peer.avatar) activeSoul.avatar = hit.peer.avatar;
+          if (hit.peer.avatar_url !== undefined) activeSoul.avatarUrl = hit.peer.avatar_url;
+          if (hit.peer.city) activeSoul.city = hit.peer.city;
+          if (hit.peer.mood) activeSoul.planet = hit.peer.mood;
+          if (hit.peer.bio !== undefined) activeSoul.bio = hit.peer.bio;
+          if (typeof window.ssSyncOpenCard === 'function') window.ssSyncOpenCard(activeSoul);
+        }
+      }
       save(); renderSignals(); renderMe();
     } finally {
       if (isPoll) greetPollInFlight = false;
@@ -869,19 +946,27 @@
       showToast('tg.open_in_tg');
       return false;
     }
-    const res = await callGateway('send_greet', { target_tg_id: Number(soul.tgId) }, { silent: true });
-    if (!res.ok) {
-      if (res.error === 'daily_greet_limit' || res.error === 'already_greeted') {
-        showToast(formatGatewayError('send_greet', res.error, res.reason));
-      } else {
-        showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
+    const tid = Number(soul.tgId);
+    if (!Number.isFinite(tid) || tid <= 0) return false;
+    if (sendGreetInFlight.has(tid)) return false;
+    sendGreetInFlight.add(tid);
+    try {
+      const res = await callGateway('send_greet', { target_tg_id: tid }, { silent: true });
+      if (!res.ok) {
+        if (res.error === 'daily_greet_limit' || res.error === 'already_greeted') {
+          showToast(formatGatewayError('send_greet', res.error, res.reason));
+        } else {
+          showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
+        }
+        return false;
       }
-      return false;
+      haptic('success');
+      showToast('greet.sent_toast');
+      await refreshGreets(false);
+      return true;
+    } finally {
+      sendGreetInFlight.delete(tid);
     }
-    haptic('success');
-    showToast('greet.sent_toast');
-    await refreshGreets(false);
-    return true;
   };
 
   window.ssRespondGreet = async function(greetId, decision) {
@@ -890,22 +975,29 @@
       return false;
     }
     const gid = Number(greetId);
-    const res = await callGateway('respond_greet', { greet_id: gid, decision });
-    if (!res.ok) return false;
-    haptic('success');
-    if (decision === 'accept') {
-      selfAcceptedGreetIds.add(gid);
-      const uname = res.data && typeof res.data.tg_username === 'string' ? res.data.tg_username.trim() : '';
-      if (uname) {
-        showToast('greet.accepted_toast');
+    if (!Number.isFinite(gid) || gid <= 0) return false;
+    if (respondGreetInFlight.has(gid)) return false;
+    respondGreetInFlight.add(gid);
+    try {
+      const res = await callGateway('respond_greet', { greet_id: gid, decision });
+      if (!res.ok) return false;
+      haptic('success');
+      if (decision === 'accept') {
+        selfAcceptedGreetIds.add(gid);
+        const uname = res.data && typeof res.data.tg_username === 'string' ? res.data.tg_username.trim() : '';
+        if (uname) {
+          showToast('greet.accepted_toast');
+        } else {
+          showToast('greet.accepted_no_username_toast');
+        }
       } else {
-        showToast('greet.accepted_no_username_toast');
+        showToast('greet.declined_toast');
       }
-    } else {
-      showToast('greet.declined_toast');
+      await refreshGreets(false);
+      return true;
+    } finally {
+      respondGreetInFlight.delete(gid);
     }
-    await refreshGreets(false);
-    return true;
   };
 
   function stopPolling() {
@@ -940,6 +1032,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopPolling();
+      if (isRec || recStarting) stopMyRecord(true);
     } else if (isAuthed) {
       refreshGreets(true);
       refreshListens(true);
@@ -995,21 +1088,37 @@
   window.toggleSoulVoice = async function() {
     const el = document.getElementById('soulVP');
     if (!activeSoul || !el) return;
-    if (!activeSoul.voicePath && !activeSoul.voiceUrl) {
+    const targetSoul = activeSoul;
+    const key = 's_' + targetSoul.id;
+    if (vKey === key) {
+      voicePlayReqSeq++;
+      stopAll();
+      return;
+    }
+    if (!targetSoul.voicePath && !targetSoul.voiceUrl) {
       showToast('voice.no_voice');
       return;
     }
-    let url = activeSoul.voiceUrl || null;
-    if (!url && activeSoul.voicePath && isAuthed) {
-      url = await signVoice(activeSoul.voicePath, { notifyError: false });
-      if (url) activeSoul.voiceUrl = url;
+    const reqSeq = ++voicePlayReqSeq;
+    let url = null;
+    if (targetSoul.voicePath && isAuthed) {
+      url = getValidCachedVoiceUrl(targetSoul.voicePath);
+      if (!url) {
+        url = await signVoice(targetSoul.voicePath, { notifyError: false });
+      }
+      if (url) targetSoul.voiceUrl = url;
+    } else {
+      url = targetSoul.voiceUrl || null;
     }
+    if (reqSeq !== voicePlayReqSeq) return;
+    if (!activeSoul || activeSoul.id !== targetSoul.id || !document.body.classList.contains('modal-open')) return;
+    const curEl = document.getElementById('soulVP');
+    if (!curEl) return;
     if (!url) {
       showToast('err.with_code', { msg: t('voice.play_failed'), code: 'sign_failed' });
       return;
     }
-    const targetSoul = activeSoul;
-    const started = playVoice('s_' + targetSoul.id, el, targetSoul.sec, null, url, {
+    const started = playVoice(key, curEl, targetSoul.sec, null, url, {
       voicePath: targetSoul.voicePath,
       resign: async () => {
         if (!targetSoul.voicePath || !isAuthed) return null;
@@ -1037,10 +1146,14 @@
   // 接管录音，录完走网关 create_voice_upload 拿 signedUrl -> PUT 上传 -> save_profile 同步
   window.toggleMyRecord = async function() {
     haptic('medium');
-    if (isRec) return stopMyRecord();
+    if (isRec) return stopMyRecord(false);
+    if (recStarting) return;
     stopAll();
     if (!window.MediaRecorder) return showToast('voice.rec_unsupported_env');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showToast('voice.rec_unsupported');
+    recStarting = true;
+    recCancelled = false;
+    let stream = null;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
@@ -1049,24 +1162,42 @@
       }
     } catch (e) { audioCtx = null; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      chunks = [];
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const meView = document.getElementById('view-me');
+      if (recCancelled || document.hidden || (meView && !meView.classList.contains('active'))) {
+        stream.getTracks().forEach(tr => tr.stop());
+        if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+        recStarting = false;
+        return;
+      }
+      recStream = stream;
+      const localChunks = [];
+      chunks = localChunks;
       const mime = pickRecMime();
       rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+      rec.ondataavailable = e => { if (e.data && e.data.size > 0) localChunks.push(e.data); };
+      rec.onerror = () => {
+        stopMyRecord(true);
+        showToast('voice.play_failed');
+      };
       rec.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        if (!chunks.length) return;
+        const wasCancelled = recCancelled;
+        recCancelled = false;
+        stream.getTracks().forEach(tr => tr.stop());
+        if (recStream === stream) recStream = null;
+        if (wasCancelled || !localChunks.length) return;
         const actualMime = rec.mimeType || mime || 'audio/webm';
         const normMime = (typeof normalizeAudioMime === 'function' ? normalizeAudioMime(actualMime) : '') || actualMime.split(';')[0].trim().toLowerCase() || 'audio/webm';
         const uploadMime = AUDIO_MIME_TO_EXT[normMime] ? normMime : 'audio/webm';
         const uploadExt = AUDIO_MIME_TO_EXT[uploadMime];
-        const blob = new Blob(chunks, { type: uploadMime });
+        const blob = new Blob(localChunks, { type: uploadMime });
         if (myUrl && myUrl.startsWith('blob:')) URL.revokeObjectURL(myUrl);
         myUrl = URL.createObjectURL(blob);
         myDur = Math.max(1, Math.round((Date.now() - recTs) / 1000));
-        document.getElementById('myVoiceTime').textContent = fmt(myDur);
-        document.getElementById('recBtn').textContent = t('me.rec_rerecord');
+        const vtEl = document.getElementById('myVoiceTime');
+        const rbEl = document.getElementById('recBtn');
+        if (vtEl) vtEl.textContent = fmt(myDur);
+        if (rbEl) rbEl.textContent = t('me.rec_rerecord');
         if (!isAuthed) {
           showToast('voice.rec_done');
           return;
@@ -1077,11 +1208,11 @@
           return;
         }
         try {
-          const putRes = await fetch(upRes.data.signedUrl, {
+          const putRes = await fetchWithTimeout(upRes.data.signedUrl, {
             method: 'PUT',
             headers: { 'Content-Type': uploadMime },
             body: blob
-          });
+          }, UPLOAD_TIMEOUT_MS);
           if (!putRes.ok) {
             showToast('voice.upload_failed_local');
             return;
@@ -1102,7 +1233,7 @@
           audioCtx.createMediaStreamSource(stream).connect(analyser);
         } else analyser = null;
       } catch (e) { analyser = null; }
-      recTs = Date.now(); rec.start(); isRec = true;
+      recTs = Date.now(); rec.start(); isRec = true; recStarting = false;
       const pl = document.getElementById('myVoicePlayer'), btn = document.getElementById('recBtn'), st = document.getElementById('recStatus');
       pl.classList.add('recording'); st.classList.add('show'); btn.textContent = t('me.rec_stop'); btn.classList.add('rec-on');
       document.getElementById('myVoiceIcon').innerHTML = STOP_SQ;
@@ -1116,9 +1247,15 @@
           const idle = 6 + Math.abs(Math.sin(sec * 6 + i * .7)) * 9;
           b.style.height = Math.min(27, Math.max(idle, 6 + v * 24)).toFixed(0) + 'px';
         });
-        if (sec >= 15) stopMyRecord();
+        if (sec >= 15) stopMyRecord(false);
       }, 85);
-    } catch (e) { if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; } showToast('voice.mic_denied'); }
+    } catch (e) {
+      recStarting = false;
+      if (stream) { try { stream.getTracks().forEach(tr => tr.stop()); } catch (_) {} }
+      if (recStream === stream) recStream = null;
+      if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+      showToast('voice.mic_denied');
+    }
   };
 
   // 启动验活流程：无 initData -> 降级预览；有 initData -> get_me 验活（返回 null 也算鉴权成功）
@@ -1133,8 +1270,22 @@
       return;
     }
     isAuthed = true;
-    if (res.data && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
+    if (res.data && typeof res.data === 'object' && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
       myTgId = Number(res.data.tg_id);
+    }
+    if (myTgId && state.ownerTgId && Number(state.ownerTgId) !== myTgId) {
+      // 切换 Telegram 账号时清理上一个账号的本地缓存，防止拉黑/互动串号
+      blockedIds.clear();
+      state.blocked = [];
+      state.heardBy = [];
+      state.greets = EMPTY_GREETS();
+      state.setupDone = false;
+      saveLocalBlocks();
+      save();
+    }
+    if (myTgId) {
+      state.ownerTgId = myTgId;
+      save();
     }
     stashPendingInviter();
     await loadCloudData(res.data || null);

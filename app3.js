@@ -1,13 +1,46 @@
+function cancelMatchTimers(){
+  if(matchTimer){clearTimeout(matchTimer);matchTimer=null;}
+  if(nextMatchTimer){clearTimeout(nextMatchTimer);nextMatchTimer=null;}
+  if(matching){
+    matching=false;
+    const box=document.getElementById('orbitBox');if(box)box.classList.remove('scanning');
+    const ct=document.getElementById('coreTitle'),cs=document.getElementById('coreSub');
+    if(ct)ct.textContent=t('planet.core_title');
+    if(cs)cs.textContent=t('planet.core_sub');
+  }
+}
 function startMatch(){
   if(matching)return;if(!isAgeConfirmed())return openAgeModal();if(!state.setupDone)return openOnboardSheet();
   const pool=getPool();if(!pool.length)return showToast('match.empty_pool');
-  matching=true;haptic('medium');const box=document.getElementById('orbitBox');box.classList.add('scanning');
+  cancelMatchTimers();
+  matching=true;haptic('medium');const box=document.getElementById('orbitBox');if(box)box.classList.add('scanning');
   document.getElementById('coreTitle').textContent=t('match.scanning_title');
   document.getElementById('coreSub').textContent=t('match.scanning_sub',{gender:te('gender',state.profile.targetGender)});
-  setTimeout(()=>{matching=false;box.classList.remove('scanning');document.getElementById('coreTitle').textContent=t('planet.core_title');document.getElementById('coreSub').textContent=t('planet.core_sub');const pk=pool[Math.floor(Math.random()*pool.length)];haptic('success');openSoulCard(pk,false);},850);
+  matchTimer=setTimeout(()=>{
+    matchTimer=null;matching=false;
+    if(box)box.classList.remove('scanning');
+    document.getElementById('coreTitle').textContent=t('planet.core_title');
+    document.getElementById('coreSub').textContent=t('planet.core_sub');
+    const pv=document.getElementById('view-planet');
+    if(!pv||!pv.classList.contains('active')||document.body.classList.contains('modal-open'))return;
+    const freshPool=getPool();
+    if(!freshPool.length)return showToast('match.empty_pool');
+    const pk=freshPool[Math.floor(Math.random()*freshPool.length)];
+    haptic('success');openSoulCard(pk,false);
+  },850);
+}
+function onCardNextClick(){
+  closeModal();
+  if(nextMatchTimer){clearTimeout(nextMatchTimer);nextMatchTimer=null;}
+  nextMatchTimer=setTimeout(()=>{
+    nextMatchTimer=null;
+    const pv=document.getElementById('view-planet');
+    if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open'))startMatch();
+  },160);
 }
 function openVoiceBlindBox(){
   if(!isAgeConfirmed())return openAgeModal();if(!state.setupDone)return openOnboardSheet();
+  cancelMatchTimers();
   const tgG=state.profile.targetGender,pool=SOULS.filter(s=>!state.blocked.includes(s.id)&&(!tgG||s.gender===tgG));
   if(!pool.length)return showToast('match.empty_pool');
   haptic('medium');openSoulCard(pool[Math.floor(Math.random()*pool.length)],true);
@@ -34,11 +67,36 @@ function openSoulCard(s,bl){
   const bioInfo=isBlind?{text:t('card.blind_hint'),isUser:false}:formatCardBio(s);
   const actionsHtml=isBlind
     ?`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.change_voice'))}</button><button class="btn-primary" onclick="revealBlind()">${esc(t('card.reveal_soul'))}</button>`
-    :`<button class="btn-secondary" onclick="closeModal();setTimeout(startMatch,160)">${esc(t('card.next_one'))}</button>${renderCardHeartBtn(s)}`;
+    :`<button class="btn-secondary" onclick="onCardNextClick()">${esc(t('card.next_one'))}</button>${renderCardHeartBtn(s)}`;
   const hasVoice=!!(s&&(s.voicePath||s.voiceUrl));
   const voiceSecDisp=hasVoice?fmt(s.sec):esc(t('card.no_voice'));
-  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div></div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
+  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div></div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
 }
+window.ssSyncOpenCard=function(s){
+  if(!s||!activeSoul||Number(activeSoul.tgId)!==Number(s.tgId))return;
+  if(!document.body.classList.contains('modal-open'))return;
+  const vp=document.getElementById('soulVP');
+  if(vp&&!vp.classList.contains('playing')){
+    const hasVoice=!!(s.voicePath||s.voiceUrl);
+    vp.dataset.sec=hasVoice?String(s.sec||0):'0';
+    const vt=vp.querySelector('.voice-time');
+    if(vt)vt.textContent=hasVoice?fmt(s.sec):t('card.no_voice');
+  }
+  if(isBlind)return;
+  const nm=document.getElementById('cardNm');
+  if(nm)nm.innerHTML=`<span data-i18n-user="1">${esc(te('name',s.name))}</span>${gTag(s.gender)}`;
+  const sub=document.getElementById('cardSub');
+  if(sub)sub.textContent=`${te('city',s.city)} · ${te('mood',s.planet)}`;
+  const av=document.getElementById('cardAv');
+  if(av)av.innerHTML=avatarInner(s.avatar,s.avatarUrl);
+  const qt=document.getElementById('cardQt');
+  if(qt){
+    const bioInfo=formatCardBio(s);
+    qt.textContent=bioInfo.text;
+    if(bioInfo.isUser)qt.setAttribute('data-i18n-user','1');
+    else qt.removeAttribute('data-i18n-user');
+  }
+};
 function confirmBlockActiveSoul(){
   if(!activeSoul)return;
   confirmBlockUser(activeSoul.id,activeSoul.tgId,activeSoul.name);
@@ -76,29 +134,33 @@ function revealBlind(){
 }
 async function onSendHeartGreet(){
   if(!activeSoul)return;
+  const target=activeSoul,targetTgId=Number(target.tgId);
   const btn=document.getElementById('cardHeartBtn');
+  if(btn&&btn.disabled)return;
   if(btn)btn.disabled=true;
   if(typeof window.ssSendGreet==='function'){
-    const ok=await window.ssSendGreet(activeSoul);
-    if(ok&&activeSoul){
-      const ac=document.getElementById('cardAc');
-      if(ac){
-        const curBtn=document.getElementById('cardHeartBtn');
-        if(curBtn)curBtn.outerHTML=renderCardHeartBtn(activeSoul);
-      }
-    }else if(btn){
-      btn.disabled=false;
+    const ok=await window.ssSendGreet(target);
+    if(activeSoul&&Number(activeSoul.tgId)===targetTgId){
+      const curBtn=document.getElementById('cardHeartBtn');
+      if(ok&&curBtn)curBtn.outerHTML=renderCardHeartBtn(activeSoul);
+      else if(!ok&&curBtn)curBtn.disabled=false;
     }
   }else{
     showToast('tg.open_in_tg');
-    if(btn)btn.disabled=false;
+    if(btn&&activeSoul&&Number(activeSoul.tgId)===targetTgId)btn.disabled=false;
   }
 }
 async function onCardAcceptGreet(greetId){
-  await onRespondGreet(greetId,'accept');
-  if(activeSoul){
+  if(!activeSoul)return;
+  const targetTgId=Number(activeSoul.tgId);
+  const btn=document.getElementById('cardHeartBtn');
+  if(btn&&btn.disabled)return;
+  if(btn)btn.disabled=true;
+  const ok=await onRespondGreet(greetId,'accept');
+  if(activeSoul&&Number(activeSoul.tgId)===targetTgId){
     const curBtn=document.getElementById('cardHeartBtn');
-    if(curBtn)curBtn.outerHTML=renderCardHeartBtn(activeSoul);
+    if(ok&&curBtn)curBtn.outerHTML=renderCardHeartBtn(activeSoul);
+    else if(!ok&&curBtn)curBtn.disabled=false;
   }
 }
 function onCardExchangedClick(){
@@ -113,11 +175,18 @@ function onCardExchangedClick(){
     showToast('greet.peer_no_username');
   }
 }
-async function onRespondGreet(greetId,decision){
-  if(typeof window.ssRespondGreet==='function'){
-    await window.ssRespondGreet(greetId,decision);
-  }else{
+async function onRespondGreet(greetId,decision,btnEl){
+  const row=btnEl&&btnEl.closest?btnEl.closest('.greet-actions'):null;
+  const btns=row?[...row.querySelectorAll('button')]:(btnEl?[btnEl]:[]);
+  btns.forEach(b=>{b.disabled=true;});
+  try{
+    if(typeof window.ssRespondGreet==='function'){
+      return await window.ssRespondGreet(greetId,decision);
+    }
     showToast('tg.open_in_tg');
+    return false;
+  }finally{
+    btns.forEach(b=>{if(b.isConnected)b.disabled=false;});
   }
 }
 function openGreetPeerCard(tgId){
@@ -142,33 +211,59 @@ function openGreetPeerCard(tgId){
   }
   haptic();openSoulCard(soulObj,false);
 }
-function stopMyRecord(){
-  if(!isRec)return;isRec=false;clearInterval(recTick);recTick=null;
+function stopMyRecord(cancel){
+  if(!isRec&&!recStarting)return;
+  if(cancel)recCancelled=true;
+  isRec=false;recStarting=false;clearInterval(recTick);recTick=null;
   if(rec&&rec.state!=='inactive')try{rec.stop();}catch(e){}
+  if(cancel&&recStream){try{recStream.getTracks().forEach(tr=>tr.stop());}catch(e){}recStream=null;}
   if(audioCtx)try{audioCtx.close();}catch(e){} audioCtx=null;analyser=null;
   const pl=document.getElementById('myVoicePlayer'),btn=document.getElementById('recBtn'),st=document.getElementById('recStatus');
   if(pl)pl.classList.remove('recording');if(st)st.classList.remove('show');
   if(btn){btn.textContent=myDur?t('me.rec_rerecord'):t('me.rec_start');btn.classList.remove('rec-on');}
-  document.getElementById('myVoiceIcon').innerHTML=PLAY;document.getElementById('myWaveTrack').innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');document.getElementById('myVoiceTime').textContent=myDur?fmt(myDur):t('me.not_recorded');
+  const ic=document.getElementById('myVoiceIcon');if(ic)ic.innerHTML=PLAY;
+  const wt=document.getElementById('myWaveTrack');if(wt)wt.innerHTML=WH.map(h=>`<span class="w-bar" style="height:${h}px"></span>`).join('');
+  const vt=document.getElementById('myVoiceTime');if(vt)vt.textContent=myDur?fmt(myDur):t('me.not_recorded');
 }
 async function toggleMyRecord(){
-  haptic('medium');if(isRec)return stopMyRecord();stopAll();
+  haptic('medium');if(isRec)return stopMyRecord(false);if(recStarting)return;stopAll();
   if(!window.MediaRecorder)return showToast('voice.rec_unsupported_env');
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return showToast('voice.rec_unsupported');
+  recStarting=true;recCancelled=false;
+  let stream=null;
   try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){if(!audioCtx||audioCtx.state==='closed')audioCtx=new AC();if(audioCtx.resume)audioCtx.resume().catch(()=>{});}}catch(e){audioCtx=null;}
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];const mime=pickRecMime();rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
-    rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
-    rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(!chunks.length)return;const actualMime=rec.mimeType||mime||'audio/webm';if(myUrl)URL.revokeObjectURL(myUrl);myUrl=URL.createObjectURL(new Blob(chunks,{type:actualMime}));myDur=Math.max(1,Math.round((Date.now()-recTs)/1000));document.getElementById('myVoiceTime').textContent=fmt(myDur);document.getElementById('recBtn').textContent=t('me.rec_rerecord');showToast('voice.rec_done');};
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(recCancelled||document.hidden){stream.getTracks().forEach(tr=>tr.stop());if(audioCtx){try{audioCtx.close();}catch(_){}audioCtx=null;}recStarting=false;return;}
+    recStream=stream;
+    const localChunks=[];chunks=localChunks;const mime=pickRecMime();rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+    rec.ondataavailable=e=>{if(e.data&&e.data.size>0)localChunks.push(e.data);};
+    rec.onerror=()=>{stopMyRecord(true);showToast('voice.play_failed');};
+    rec.onstop=()=>{const wasCancelled=recCancelled;recCancelled=false;stream.getTracks().forEach(tr=>tr.stop());if(recStream===stream)recStream=null;if(wasCancelled||!localChunks.length)return;const actualMime=rec.mimeType||mime||'audio/webm';if(myUrl&&myUrl.startsWith('blob:'))URL.revokeObjectURL(myUrl);myUrl=URL.createObjectURL(new Blob(localChunks,{type:actualMime}));myDur=Math.max(1,Math.round((Date.now()-recTs)/1000));document.getElementById('myVoiceTime').textContent=fmt(myDur);document.getElementById('recBtn').textContent=t('me.rec_rerecord');showToast('voice.rec_done');};
     try{if(audioCtx){analyser=audioCtx.createAnalyser();analyser.fftSize=64;audioCtx.createMediaStreamSource(stream).connect(analyser);}else analyser=null;}catch(e){analyser=null;}
-    recTs=Date.now();rec.start();isRec=true;
+    recTs=Date.now();rec.start();isRec=true;recStarting=false;
     const pl=document.getElementById('myVoicePlayer'),btn=document.getElementById('recBtn'),st=document.getElementById('recStatus');
     pl.classList.add('recording');st.classList.add('show');btn.textContent=t('me.rec_stop');btn.classList.add('rec-on');document.getElementById('myVoiceIcon').innerHTML=STOP_SQ;
     const bars=[...document.querySelectorAll('#myWaveTrack .w-bar')],freq=analyser?new Uint8Array(analyser.frequencyBinCount):null;
-    recTick=setInterval(()=>{const sec=(Date.now()-recTs)/1000;document.getElementById('myVoiceTime').textContent=fmt(sec);if(analyser&&freq)analyser.getByteFrequencyData(freq);bars.forEach((b,i)=>{const v=freq?freq[i%freq.length]/255:0;const idle=6+Math.abs(Math.sin(sec*6+i*.7))*9;b.style.height=Math.min(27,Math.max(idle,6+v*24)).toFixed(0)+'px';});if(sec>=15)stopMyRecord();},85);
-  }catch(e){if(audioCtx){try{audioCtx.close();}catch(_){}audioCtx=null;}showToast('voice.mic_denied');}
+    recTick=setInterval(()=>{const sec=(Date.now()-recTs)/1000;document.getElementById('myVoiceTime').textContent=fmt(sec);if(analyser&&freq)analyser.getByteFrequencyData(freq);bars.forEach((b,i)=>{const v=freq?freq[i%freq.length]/255:0;const idle=6+Math.abs(Math.sin(sec*6+i*.7))*9;b.style.height=Math.min(27,Math.max(idle,6+v*24)).toFixed(0)+'px';});if(sec>=15)stopMyRecord(false);},85);
+  }catch(e){recStarting=false;if(stream){try{stream.getTracks().forEach(tr=>tr.stop());}catch(_){}}if(recStream===stream)recStream=null;if(audioCtx){try{audioCtx.close();}catch(_){}audioCtx=null;}showToast('voice.mic_denied');}
 }
-function onMyVoiceClick(){if(isRec)return stopMyRecord();if(!myUrl||!myDur)return toggleMyRecord();const el=document.getElementById('myVoicePlayer');if(el)playVoice('my',el,myDur,null,myUrl);}
+async function onMyVoiceClick(){
+  if(isRec)return stopMyRecord(false);
+  if(recStarting)return;
+  const el=document.getElementById('myVoicePlayer');
+  if(!el)return;
+  let url=myUrl;
+  if(typeof window.ssEnsureMyVoiceUrl==='function'){
+    const resolved=await window.ssEnsureMyVoiceUrl();
+    if(resolved)url=resolved;
+  }
+  if(!url||!myDur)return toggleMyRecord();
+  playVoice('my',el,myDur,null,url,{
+    voicePath:typeof window.ssGetMyVoicePath==='function'?window.ssGetMyVoicePath():null,
+    resign:typeof window.ssResignMyVoice==='function'?window.ssResignMyVoice:null
+  });
+}
 function openMoodSheet(){
   haptic();
   openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('mood.title'))}</div><div class="chip-wrap" style="margin-bottom:8px">${MOODS.map((m,i)=>`<button class="chip chip-mood ${m===state.profile.mood?'on':''}" onclick="setMood(${i})">${esc(te('mood',m))}</button>`).join('')}</div>`,false,()=>openMoodSheet());
@@ -189,6 +284,7 @@ function cropAvatarToJpegBlob(file){
         const canvas=document.createElement('canvas');
         canvas.width=512;canvas.height=512;
         const ctx=canvas.getContext('2d');
+        if(!ctx)return reject(new Error('no_ctx'));
         ctx.drawImage(img,sx,sy,side,side,0,0,512,512);
         canvas.toBlob(b=>b?resolve(b):reject(new Error('to_blob_failed')),'image/jpeg',0.85);
       }catch(err){reject(err);}
@@ -221,11 +317,16 @@ function refreshEditAvUI(){
   if(hint)hint.textContent=t(getEditAvHintKey());
   if(clr)clr.style.display=dispUrl?'inline-flex':'none';
 }
+window._ssRevokeEditPreview=function(){
+  if(eAvPreview&&eAvPreview.startsWith('blob:')){try{URL.revokeObjectURL(eAvPreview);}catch(e){}}
+  eAvPreview='';
+};
 async function onAvatarFilePick(input){
   const file=input&&input.files&&input.files[0];
   if(input)input.value='';
   if(!file)return;
-  if(!file.type||!file.type.startsWith('image/'))return showToast('avatar.err_not_image');
+  const ftype=String(file.type||'').toLowerCase();
+  if(!ftype||!ftype.startsWith('image/')||ftype==='image/svg+xml')return showToast('avatar.err_not_image');
   if(file.size>MAX_AVATAR_RAW_BYTES)return showToast('avatar.err_too_large');
   if(eAvUploading)return;
   haptic('light');
@@ -289,14 +390,16 @@ function pickAv(i,el){eAv=AVATARS[i];el.parentElement.querySelectorAll('.chip').
 function pickGen(i,el){eGen=GENDERS[i];el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
 function pickTgt(i,el){eTgt=GENDERS[i];el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
 function saveEdit(){
+  if(eAvUploading)return showToast('avatar.uploading');
   state.profile.avatar=eAv;
   if(eAvClear){state.profile.avatarPath='';state.profile.avatarStatus='none';state.profile.avatarUrl='';window._ssClearAvatarPending=true;}
   state.profile.gender=eGen;state.profile.targetGender=eTgt;
-  const rawName=document.getElementById('fName').value.trim();
-  state.profile.name=(!rawName||rawName===t('common.default_name'))?tgName:rawName;
-  const rawCity=document.getElementById('fCity').value.trim();
+  const rawName=safeSlice(stripCtrl(document.getElementById('fName').value).trim(),32);
+  state.profile.name=(!rawName||rawName===t('common.default_name'))?(safeSlice(stripCtrl(tgName).trim(),32)||'灵魂旅人'):rawName;
+  const rawCity=safeSlice(stripCtrl(document.getElementById('fCity').value).trim(),32);
   const c=(typeof window.ssNormalizeCity==='function'?window.ssNormalizeCity(rawCity):rawCity)||'仰光';
-  state.profile.city=c;state.region=c;state.profile.bio=document.getElementById('fBio').value.trim();
+  state.profile.city=safeSlice(c,32);state.region=state.profile.city;
+  state.profile.bio=safeSlice(stripCtrl(document.getElementById('fBio').value,true).trim(),200);
   save();renderRegion();renderOrbit();renderSignals();renderMe();closeModal();showToast('edit.saved_toast');
 }
 renderHeader();renderRegion();renderOrbit();renderSignals();renderMe();
