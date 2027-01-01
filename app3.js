@@ -171,7 +171,7 @@ async function toggleMyRecord(){
 function onMyVoiceClick(){if(isRec)return stopMyRecord();if(!myUrl||!myDur)return toggleMyRecord();const el=document.getElementById('myVoicePlayer');if(el)playVoice('my',el,myDur,null,myUrl);}
 function openMoodSheet(){
   haptic();
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('mood.title'))}</div><div class="chip-wrap" style="margin-bottom:8px">${MOODS.map((m,i)=>`<button class="chip ${m===state.profile.mood?'on':''}" style="padding:9px 15px;font-size:13px" onclick="setMood(${i})">${esc(te('mood',m))}</button>`).join('')}</div>`,false,()=>openMoodSheet());
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('mood.title'))}</div><div class="chip-wrap" style="margin-bottom:8px">${MOODS.map((m,i)=>`<button class="chip chip-mood ${m===state.profile.mood?'on':''}" onclick="setMood(${i})">${esc(te('mood',m))}</button>`).join('')}</div>`,false,()=>openMoodSheet());
 }
 function setMood(i){haptic();state.profile.mood=MOODS[i];save();renderHeader();renderMe();closeModal();showToast('mood.changed_toast');}
 let eAv='',eGen='男生',eTgt='女生',eAvPreview='',eAvClear=false,eAvUploading=false;
