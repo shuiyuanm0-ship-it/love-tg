@@ -164,7 +164,7 @@ const ALLOWED_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
 const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
 const AVATAR_PATH_RE = /^(\d+)\/avatar\.(jpg|jpeg|png|webp)$/;
 
-const ME_SELECT_COLS =
+export const ME_SELECT_COLS =
   "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,language,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
 const POOL_SELECT_COLS =
   "tg_id,name,avatar,avatar_path,avatar_status,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";

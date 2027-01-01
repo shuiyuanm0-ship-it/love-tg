@@ -4,6 +4,7 @@ import {
   createGatewayHandler,
   evaluateCors,
   MAX_BODY_BYTES,
+  ME_SELECT_COLS,
 } from "../_shared/gateway-core.js";
 
 let cachedHandler: ReturnType<typeof createGatewayHandler> | null = null;
@@ -105,6 +106,36 @@ async function readBodyWithinLimit(
   return { ok: true, text: new TextDecoder().decode(merged) };
 }
 
+
+// 诊断深检（永久保留，已脱敏）：只返回布尔状态与公开 bot 用户名。
+async function handleDiag(corsHeaders: Record<string, string>): Promise<Response> {
+  const raw = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
+  const checks: Record<string, boolean> = {
+    bot: false, env: false, profiles_count: false, get_me_shape: false, buckets: false,
+  };
+  let username: string | null = null;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${raw.trim()}/getMe`);
+    const j = await r.json();
+    if (j && j.ok) { checks.bot = true; username = j.result.username; }
+  } catch (_e) { /* checks.bot 保持 false */ }
+  checks.env = !!(Deno.env.get("SUPABASE_URL") && Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") && raw.trim());
+  try {
+    const sb = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const q = await sb.from("soul_profiles").select("tg_id", { count: "exact", head: true });
+    checks.profiles_count = !q.error;
+    const q2 = await sb.from("soul_profiles").select(ME_SELECT_COLS).eq("tg_id", 1).maybeSingle();
+    checks.get_me_shape = !q2.error;
+    const b = await sb.storage.listBuckets();
+    const bucketNames = new Set((b.data || []).map((x: { name: string }) => x.name));
+    checks.buckets = !b.error && bucketNames.has("voices") && bucketNames.has("avatars");
+  } catch (_e) { /* 对应 checks 保持 false */ }
+  const ok = Object.values(checks).every(Boolean);
+  return new Response(JSON.stringify({ ok, bot: { username }, checks }), {
+    status: 200, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   const origin = req.headers.get("origin");
   const cors = evaluateCors(origin);
@@ -125,6 +156,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: cors.headers });
+  }
+
+  if (new URL(req.url).searchParams.get("diag") === "1") {
+    return handleDiag(cors.headers);
   }
 
   try {
