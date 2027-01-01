@@ -31,7 +31,7 @@ const SOULS=[];
 const KEY='soul_space_tg_v7';
 const EMPTY_GREETS=()=>({received:[],sent:[],exchanged:[],dailyUsed:0,dailyLimit:10});
 let state=(()=>{
-  const defProfile={name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',voiceStatus:'none',city:'仰光',mood:'深夜失眠中',bio:'',tags:[]};
+  const defProfile={name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',voiceStatus:'none',isVisible:true,city:'仰光',mood:'深夜失眠中',bio:'',tags:[]};
   const b={setupDone:false,ownerTgId:null,region:'仰光',blocked:[],profile:{...defProfile},heardBy:[],greets:EMPTY_GREETS()};
   try{
     const r=localStorage.getItem(KEY);
@@ -52,6 +52,7 @@ let state=(()=>{
         p.profile.mood=(typeof p.profile.mood==='string'&&p.profile.mood.trim())?safeSlice(stripCtrl(p.profile.mood).trim(),32):'深夜失眠中';
         p.profile.bio=typeof p.profile.bio==='string'?safeSlice(stripCtrl(p.profile.bio,true),200):'';
         p.profile.tags=Array.isArray(p.profile.tags)?p.profile.tags.filter(x=>typeof x==='string').slice(0,4):[];
+        p.profile.isVisible=p.profile.isVisible!==false;
         if(!p.greets||typeof p.greets!=='object'||Array.isArray(p.greets))p.greets=EMPTY_GREETS();
         else{p.greets.received=Array.isArray(p.greets.received)?p.greets.received:[];p.greets.sent=Array.isArray(p.greets.sent)?p.greets.sent:[];p.greets.exchanged=Array.isArray(p.greets.exchanged)?p.greets.exchanged:[];}
         return p;

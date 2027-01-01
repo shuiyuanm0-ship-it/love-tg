@@ -178,6 +178,22 @@ function renderMe(){
     else if(p.voiceStatus==='rejected'){vStEl.textContent=t('voice.status_rejected');vStEl.className='me-voice-status rejected';vStEl.style.display='inline-block';}
     else{vStEl.style.display='none';}
   }
+  const visToggle=document.getElementById('meVisToggle');
+  const visRow=document.getElementById('meVisRow');
+  const isVis=p.isVisible!==false;
+  if(visToggle)visToggle.checked=isVis;
+  if(visRow)visRow.classList.toggle('paused',!isVis);
+}
+function onToggleVisibility(inputEl){
+  const nextVisible=!!(inputEl&&inputEl.checked);
+  haptic('light');
+  if(typeof window.ssSetVisibility==='function'){
+    window.ssSetVisibility(nextVisible,inputEl);
+  }else{
+    state.profile.isVisible=nextVisible;
+    save();renderMe();
+    showToast(nextVisible?'me.matching_resumed_toast':'me.matching_paused_toast');
+  }
 }
 function openHeardList(){
   haptic();

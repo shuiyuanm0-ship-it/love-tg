@@ -134,6 +134,10 @@ function revealBlind(){
 }
 async function onSendHeartGreet(){
   if(!activeSoul)return;
+  if(state.profile&&state.profile.isVisible===false){
+    showToast('greet.paused_self_tip');
+    return;
+  }
   const target=activeSoul,targetTgId=Number(target.tgId);
   const btn=document.getElementById('cardHeartBtn');
   if(btn&&btn.disabled)return;

@@ -172,7 +172,7 @@ const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
 const AVATAR_PATH_RE = /^(\d+)\/avatar\.(jpg|jpeg|png|webp)$/;
 
 export const ME_SELECT_COLS =
-  "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,language,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
+  "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,language,is_visible,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
 const POOL_SELECT_COLS =
   "tg_id,name,avatar,avatar_path,avatar_status,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";
 
@@ -183,6 +183,7 @@ export const DEFAULT_RATE_LIMITS = {
   get_me: { max: 60, windowMs: 60_000 },
   save_profile: { max: 20, windowMs: 60_000 },
   set_language: { max: 30, windowMs: 60_000 },
+  set_visibility: { max: 30, windowMs: 60_000 },
   get_pool: { max: 60, windowMs: 60_000 },
   send_signal: { max: 20, windowMs: 60_000 },
   get_signals: { max: 60, windowMs: 60_000 },
@@ -563,7 +564,11 @@ export function createGatewayHandler(deps) {
           const signed = await signAvatarPaths(storage, [data.avatar_path]);
           avatarUrl = signed[data.avatar_path] || null;
         }
-        return okResult({ ...data, avatar_url: avatarUrl });
+        return okResult({
+          ...data,
+          is_visible: data.is_visible !== false,
+          avatar_url: avatarUrl,
+        });
       }
 
       case "save_profile": {
@@ -794,7 +799,11 @@ export function createGatewayHandler(deps) {
           const signed = await signAvatarPaths(storage, [saved.avatar_path]);
           savedAvatarUrl = signed[saved.avatar_path] || null;
         }
-        return okResult({ ...saved, avatar_url: savedAvatarUrl });
+        return okResult({
+          ...saved,
+          is_visible: saved.is_visible !== false,
+          avatar_url: savedAvatarUrl,
+        });
       }
 
       case "set_language": {
@@ -819,6 +828,27 @@ export function createGatewayHandler(deps) {
           return okResult({ updated: false, language });
         }
         return okResult({ updated: true, language: updated.language });
+      }
+
+      case "set_visibility": {
+        if (typeof payload.is_visible !== "boolean") {
+          return errResult("invalid_visibility", 400);
+        }
+        const isVisible = payload.is_visible;
+        if (await isCallerBanned(tgId)) {
+          return errResult("account_banned", 403);
+        }
+        const { data: updated, error: updErr } = await db
+          .from("soul_profiles")
+          .update({ is_visible: isVisible, updated_at: nowIso })
+          .eq("tg_id", tgId)
+          .select("tg_id,is_visible")
+          .maybeSingle();
+        if (updErr) throw new Error("db_set_visibility_failed");
+        if (!updated) {
+          return errResult("profile_required", 403);
+        }
+        return okResult({ is_visible: updated.is_visible !== false });
       }
 
       case "get_pool": {
@@ -852,6 +882,7 @@ export function createGatewayHandler(deps) {
           .from("soul_profiles")
           .select(POOL_SELECT_COLS)
           .eq("account_status", "active")
+          .eq("is_visible", true)
           .neq("tg_id", tgId);
         if (genderFilter) {
           query = query.eq("gender", genderFilter);
@@ -1459,7 +1490,7 @@ export function createGatewayHandler(deps) {
         return await withLock(sendGreetLocks, tgId, async () => {
           const { data: profiles, error: profErr } = await db
             .from("soul_profiles")
-            .select("tg_id,account_status,language")
+            .select("tg_id,account_status,language,is_visible")
             .in("tg_id", [tgId, targetTgId]);
           if (profErr) throw new Error("db_send_greet_profiles_failed");
 
@@ -1476,8 +1507,14 @@ export function createGatewayHandler(deps) {
           if (sender.account_status === "banned") {
             return errResult("account_banned", 403);
           }
+          if (sender.is_visible === false) {
+            return errResult("matching_paused", 409);
+          }
           if (!target || target.account_status !== "active") {
             return errResult("target_unavailable", 404);
+          }
+          if (target.is_visible === false) {
+            return errResult("target_paused", 409);
           }
 
           const blocked = await getBidirectionalBlockSet(db, tgId);

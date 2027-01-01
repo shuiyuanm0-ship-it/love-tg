@@ -145,6 +145,7 @@
     'greet.accepted_toast': { zh: '已同意并交换账号', en: 'Accepted! Accounts exchanged', my: 'လက်ခံပြီး အကောင့်လဲလိုက်ပြီ' },
     'greet.accepted_no_username_toast': { zh: '已同意爱心，对方暂未设置 Telegram 用户名', en: 'Accepted, but this user has no Telegram username set', my: 'လက်ခံလိုက်ပြီ၊ တစ်ဖက်မှာ Username မရှိသေးဘူး' },
     'greet.declined_toast': { zh: '已拒绝该爱心', en: 'Heart declined', my: 'အသည်းကို ငြင်းလိုက်ပြီ' },
+    'greet.paused_self_tip': { zh: '你已暂停匹配，请先到「我的」恢复匹配再发爱心', en: 'Matching is paused. Resume matching in Me before sending hearts', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ Me မှာ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
 
     // 听众记录弹窗
     'heard.title': { zh: '被听声音（{count} 人）', en: 'Heard By ({count})', my: 'နားထောင်သွားသူ ({count} ယောက်)' },
@@ -164,6 +165,10 @@
     'me.not_recorded': { zh: '未录制', en: 'Not recorded', my: 'မသွင်းရသေး' },
     'voice.status_pending': { zh: '声音审核中，通过后他人可见', en: 'Voice under review, visible once approved', my: 'အသံစစ်နေတုန်း၊ အောင်မှ တခြားသူကြားရမယ်' },
     'voice.status_rejected': { zh: '声音未通过审核，请重新录制', en: 'Voice not approved, please re-record', my: 'အသံမအောင်ဘူး၊ ပြန်သွင်းပေးနော်' },
+    'me.pause_matching': { zh: '暂停匹配', en: 'Pause Matching', my: 'Pause Matching' },
+    'me.pause_matching_desc': { zh: '关掉后别人匹配不到你，已交换的不受影响', en: 'Turn off to hide from matching; exchanged accounts are unaffected', my: 'ပိတ်ထားရင် တခြားသူတွေ မင်းကို Match မရတော့ဘူး၊ လဲပြီးသားအကောင့်တွေတော့ မထိခိုက်ဘူးနော်' },
+    'me.matching_paused_toast': { zh: '已暂停匹配，别人暂时匹配不到你', en: 'Matching paused. Others cannot find you for now', my: 'Matching ခဏပိတ်ထားလိုက်ပြီ၊ တခြားသူတွေ မင်းကို မတွေ့တော့ဘူးနော်' },
+    'me.matching_resumed_toast': { zh: '已恢复匹配，欢迎回到星球', en: 'Matching resumed! Welcome back to the planet', my: 'Matching ပြန်ဖွင့်လိုက်ပြီ၊ Planet ထဲ ပြန်ကြိုဆိုပါတယ်' },
     'me.edit_profile': { zh: '编辑档案', en: 'Edit Profile', my: 'Edit Profile' },
 
     // 每日录音小题目
@@ -263,6 +268,7 @@
     'err.action_get_me': { zh: '获取个人档案失败，请稍后重试', en: 'Failed to load profile. Please try again.', my: 'Profile ဖွင့်မရဘူး၊ ခဏနေမှ ထပ်စမ်းနော်' },
     'err.action_save_profile': { zh: '档案同步失败，请稍后重试', en: 'Failed to sync profile. Please try again.', my: 'Profile သိမ်းမရဘူး၊ ခဏနေမှ ထပ်စမ်းနော်' },
     'err.action_set_language': { zh: '语言偏好同步失败', en: 'Failed to sync language preference', my: 'ဘာသာစကား သိမ်းမရဘူး' },
+    'err.action_set_visibility': { zh: '切换匹配状态失败，请稍后重试', en: 'Failed to update matching status. Please try again.', my: 'Matching အခြေအနေ ပြောင်းမရဘူး၊ ခဏနေမှ ထပ်စမ်းနော်' },
     'err.action_get_pool': { zh: '加载匹配池失败，请稍后重试', en: 'Failed to load matches. Please try again.', my: 'လူစာရင်းဖွင့်မရဘူး၊ ခဏနေမှ ထပ်စမ်းနော်' },
     'err.action_send_greet': { zh: '爱心发送失败，请稍后重试', en: 'Failed to send heart. Please try again.', my: 'အသည်းပို့မရဘူး၊ ခဏနေမှ ထပ်စမ်းနော်' },
     'err.action_list_greets': { zh: '爱心列表加载失败', en: 'Failed to load hearts', my: 'အသည်းစာရင်း ဖွင့်မရဘူး' },
@@ -293,6 +299,9 @@
     'err.code_invalid_bio': { zh: '简介过长（最多200字）', en: 'Bio is too long (max 200 chars)', my: 'Bio ရှည်လွန်းနေတယ် (အများဆုံး 200 လုံးပဲနော်)' },
     'err.code_invalid_tags': { zh: '兴趣标签格式有误（最多4个）', en: 'Invalid tags format (max 4)', my: 'Tag ပုံစံ မမှန်ဘူး (အများဆုံး 4 ခုပဲနော်)' },
     'err.code_invalid_language': { zh: '不支持的语言设置', en: 'Unsupported language', my: 'ဒီဘာသာစကား မရဘူးနော်' },
+    'err.code_invalid_visibility': { zh: '匹配状态参数无效', en: 'Invalid visibility value', my: 'Matching အခြေအနေ မမှန်ဘူးနော်' },
+    'err.code_matching_paused': { zh: '你已暂停匹配，请先恢复匹配再发爱心', en: 'Matching is paused. Please resume matching before sending hearts.', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
+    'err.code_target_paused': { zh: '对方已暂停匹配，暂时无法发送爱心', en: 'This user has paused matching and cannot receive hearts right now.', my: 'တစ်ဖက်လူက Matching ခဏပိတ်ထားလို့ အသည်းပို့မရသေးဘူးနော်' },
     'err.code_invalid_reason': { zh: '举报原因无效', en: 'Invalid report reason', my: 'တိုင်တဲ့အကြောင်းရင်း မမှန်ဘူး' },
     'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（10次），明天再来吧', en: 'Daily heart limit reached (10/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်း ၁၀ ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' },
     'err.code_already_greeted': { zh: '你已经向对方发送过爱心啦', en: 'You already sent a heart to this person', my: 'ဒီသူကို အသည်းပို့ပြီးသားလေ' }, // AB校对

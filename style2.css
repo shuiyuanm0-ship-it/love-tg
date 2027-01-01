@@ -214,7 +214,7 @@ body.modal-open .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
 .btn-heart.sent{background:var(--glass-strong);color:var(--text-2);border:1px solid var(--line);box-shadow:none;cursor:default}
 .btn-heart.exchanged{background:linear-gradient(135deg,#99f6e4,#2dd4bf);color:#032e2c;box-shadow:0 6px 22px var(--accent-glow)}
 .no-username-tip{font-size:12px;color:#fef08a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.32);border-radius:18px;padding:10px 14px;margin:0 0 12px;line-height:1.5;text-align:left;backdrop-filter:blur(8px)}
-.bot-start-tip{width:100%;font-size:12px;color:var(--text-2);background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:11px 14px;margin:0 0 16px;line-height:1.5;text-align:left;backdrop-filter:blur(10px)}
+.bot-start-tip{width:100%;font-size:12px;color:var(--text-2);background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:11px 14px;margin:12px 0 0;line-height:1.5;text-align:left;backdrop-filter:blur(10px)}
 .greet-section{margin-top:16px}
 .greet-sec-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .greet-sec-title{font-size:13px;font-weight:700;color:var(--text)}
@@ -278,6 +278,37 @@ body.modal-open .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
 .sig-badge{display:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rec);color:#fff;font-size:11px;font-weight:700;line-height:1;box-shadow:0 0 8px rgba(251,113,133,.6)}
 .sig-badge.show{display:inline-flex}
 .me-heard-row{width:100%;margin:0 0 16px;text-align:left}
+.me-vis-row{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 16px;margin:0 0 16px;border-radius:24px;
+  background:var(--glass-card);border:1px solid var(--line);
+  backdrop-filter:blur(12px);box-shadow:var(--card-shadow);text-align:left;
+  transition:border-color .2s,background .2s;
+}
+.me-vis-row.paused{border-color:rgba(167,139,250,.42);background:rgba(15,23,66,.64)}
+.me-vis-info{flex:1;min-width:0}
+.me-vis-title{font-size:14px;font-weight:700;color:var(--text);margin-bottom:2px}
+.me-vis-row.paused .me-vis-title{color:var(--text-2)}
+.me-vis-desc{font-size:12px;color:var(--text-3);line-height:1.45}
+.ss-switch{position:relative;display:inline-flex;align-items:center;flex-shrink:0;cursor:pointer;width:48px;height:28px}
+.ss-switch input{position:absolute;opacity:0;width:0;height:0;margin:0}
+.ss-switch-track{
+  position:relative;display:block;width:48px;height:28px;border-radius:999px;
+  background:rgba(148,163,184,.24);border:1px solid var(--line);
+  transition:background .22s ease,border-color .22s ease,box-shadow .22s ease;
+}
+.ss-switch-thumb{
+  position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;
+  background:#e2e8f0;box-shadow:0 2px 6px rgba(2,6,23,.4);
+  transition:transform .22s ease,background .22s ease;
+}
+.ss-switch input:checked+.ss-switch-track{
+  background:linear-gradient(135deg,#5eead4,#2dd4bf);
+  border-color:rgba(94,234,212,.72);
+  box-shadow:0 0 14px rgba(94,234,212,.38);
+}
+.ss-switch input:checked+.ss-switch-track .ss-switch-thumb{transform:translateX(20px);background:#fff}
+.ss-switch input:disabled+.ss-switch-track{opacity:.6;cursor:wait}
 .chip-mood{padding:9px 15px;font-size:13px}
 
 /* Myanmar (my) typography & anti-clipping layout overrides */
@@ -360,6 +391,19 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
   body.lang-my .mood-trigger{padding:5px 10px;font-size:12.5px}
   body.lang-my #ssLangBtn{padding:4px 9px;font-size:11.5px}
 }
+@media (max-height:760px){
+  #view-me .me-wrap{padding:8px 0 12px}
+  #view-me .avatar-xl{width:70px;height:70px;font-size:32px;margin-bottom:8px}
+  #view-me .me-name{margin-bottom:3px}
+  #view-me .me-meta{margin-bottom:6px}
+  #view-me .me-bio{margin-bottom:10px}
+  #view-me .stats-row{padding:10px 8px;margin-bottom:10px;border-radius:20px}
+  #view-me .me-heard-row{padding:11px 14px;margin-bottom:10px;border-radius:20px}
+  #view-me .me-section{padding:12px 14px;margin-bottom:12px;border-radius:20px}
+  #view-me .me-vis-row{padding:11px 14px;margin-bottom:12px;border-radius:20px}
+  #view-me .daily-prompt{margin-bottom:6px}
+  #view-me .me-sec-head{margin-bottom:8px}
+}
 @media (max-height:720px){
   body.lang-my .orbit{height:292px;margin-bottom:14px}
   body.lang-my .core-headset{width:162px;height:162px}
@@ -374,4 +418,28 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
   body.lang-my .core-text{margin-top:20px}
   body.lang-my .blind-banner{padding:12px 14px}
   body.lang-my .bottom-nav{min-height:calc(64px + env(safe-area-inset-bottom));padding:4px 10px calc(4px + env(safe-area-inset-bottom))}
+  #view-me .me-wrap{padding:4px 0 10px}
+  #view-me .avatar-xl{width:58px;height:58px;font-size:27px;margin-bottom:6px}
+  #view-me .me-name{font-size:18px;margin-bottom:2px}
+  #view-me .me-meta{font-size:12.5px;margin-bottom:4px}
+  #view-me .me-bio{font-size:12.5px;line-height:1.45;margin-bottom:8px}
+  #view-me .stats-row{padding:8px 8px;margin-bottom:8px}
+  #view-me .stat-btn{padding:2px 2px;gap:2px}
+  #view-me .stat-num{font-size:17px}
+  #view-me .me-heard-row{padding:9px 13px;margin-bottom:8px}
+  #view-me .me-section{padding:10px 13px;margin-bottom:10px}
+  #view-me .me-vis-row{padding:9px 13px;margin-bottom:10px}
+  #view-me .daily-prompt{margin-bottom:5px}
+  #view-me .me-sec-head{margin-bottom:6px}
+  #view-me .voice-player{padding:9px 13px;min-height:54px}
+  #view-me .play-btn{width:36px;height:36px}
+  body.lang-my #view-me .me-name{font-size:18px;line-height:1.55}
+  body.lang-my #view-me .me-meta{font-size:13px;line-height:1.55}
+  body.lang-my #view-me .me-bio{font-size:13px;line-height:1.55}
+  body.lang-my #view-me .stat-lbl{font-size:12px;line-height:1.55}
+  body.lang-my #view-me .visitor-title{line-height:1.55}
+  body.lang-my #view-me .visitor-desc{line-height:1.55}
+  body.lang-my #view-me .me-vis-title{line-height:1.55}
+  body.lang-my #view-me .me-vis-desc{line-height:1.55}
+  body.lang-my #view-me .daily-prompt{font-size:12px;line-height:1.55}
 }

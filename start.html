@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="style1.css?v=20270101o" />
-  <link rel="stylesheet" href="style2.css?v=20270101o" />
+  <link rel="stylesheet" href="style1.css?v=20270101p" />
+  <link rel="stylesheet" href="style2.css?v=20270101p" />
 </head>
 <body>
   <div class="nebula">
@@ -217,8 +217,6 @@
             <div><div class="visitor-title" data-i18n="signals.heard_title"></div><div class="visitor-desc" data-i18n="signals.heard_desc"></div></div>
             <div class="blur-group" id="blurGroup"></div>
           </div>
-          <div class="no-username-tip" id="meUsernameTip" style="display:none;width:100%;margin:0 0 16px" data-i18n="common.no_username_tip"></div>
-          <div class="bot-start-tip" id="meBotStartTip" data-i18n="me.bot_start_tip"></div>
           <div class="me-section">
             <div class="daily-prompt" id="dailyPrompt"></div>
             <div class="me-sec-head">
@@ -232,7 +230,19 @@
             </div>
             <div class="me-voice-status" id="meVoiceStatus" style="display:none"></div>
           </div>
+          <div class="me-vis-row" id="meVisRow">
+            <div class="me-vis-info">
+              <div class="me-vis-title" data-i18n="me.pause_matching"></div>
+              <div class="me-vis-desc" data-i18n="me.pause_matching_desc"></div>
+            </div>
+            <label class="ss-switch">
+              <input type="checkbox" id="meVisToggle" checked onchange="onToggleVisibility(this)" />
+              <span class="ss-switch-track"><span class="ss-switch-thumb"></span></span>
+            </label>
+          </div>
           <button class="btn-primary" data-i18n="me.edit_profile" onclick="openEditSheet()"></button>
+          <div class="no-username-tip" id="meUsernameTip" style="display:none;width:100%;margin:12px 0 0" data-i18n="common.no_username_tip"></div>
+          <div class="bot-start-tip" id="meBotStartTip" data-i18n="me.bot_start_tip"></div>
         </div>
       </section>
     </main>
@@ -244,11 +254,11 @@
   </div>
   <div class="mask" id="modalMask" onclick="if(event.target===this&&!modalLocked)closeModal()"><div class="sheet" id="modalBody"></div></div>
   <div class="toast" id="toast"></div>
-  <script src="lang.js?v=20270101o"></script>
-  <script src="guard.js?v=20270101o"></script>
-  <script src="app1.js?v=20270101o"></script>
-  <script src="app2.js?v=20270101o"></script>
-  <script src="app3.js?v=20270101o"></script>
-  <script src="db.js?v=20270101o"></script>
+  <script src="lang.js?v=20270101p"></script>
+  <script src="guard.js?v=20270101p"></script>
+  <script src="app1.js?v=20270101p"></script>
+  <script src="app2.js?v=20270101p"></script>
+  <script src="app3.js?v=20270101p"></script>
+  <script src="db.js?v=20270101p"></script>
 </body>
 </html>

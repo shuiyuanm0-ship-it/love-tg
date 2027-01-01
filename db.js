@@ -133,6 +133,7 @@
     get_me: 'err.action_get_me',
     save_profile: 'err.action_save_profile',
     set_language: 'err.action_set_language',
+    set_visibility: 'err.action_set_visibility',
     get_pool: 'err.action_get_pool',
     send_greet: 'err.action_send_greet',
     list_greets: 'err.action_list_greets',
@@ -165,6 +166,9 @@
     invalid_bio: 'err.code_invalid_bio',
     invalid_tags: 'err.code_invalid_tags',
     invalid_language: 'err.code_invalid_language',
+    invalid_visibility: 'err.code_invalid_visibility',
+    matching_paused: 'err.code_matching_paused',
+    target_paused: 'err.code_target_paused',
     invalid_reason: 'err.code_invalid_reason',
     daily_greet_limit: 'err.code_daily_greet_limit',
     already_greeted: 'err.code_already_greeted',
@@ -576,6 +580,9 @@
       state.profile.avatarPath = res.data.avatar_path || '';
       state.profile.avatarStatus = res.data.avatar_status || 'none';
       state.profile.voiceStatus = res.data.voice_status || 'none';
+      if (res.data.is_visible !== undefined) {
+        state.profile.isVisible = res.data.is_visible !== false;
+      }
       if (res.data.avatar_url) {
         state.profile.avatarUrl = res.data.avatar_url;
       } else if (!res.data.avatar_path || res.data.avatar_status === 'none' || res.data.avatar_status === 'rejected') {
@@ -599,6 +606,50 @@
       if (!isAuthed) return;
       callGateway('set_language', { language: safeLang }, { silent: true }).catch(() => {});
     }, 250);
+  };
+
+  let setVisibilityInFlight = false;
+  window.ssSetVisibility = async function(nextVisible, inputEl) {
+    const targetVal = !!nextVisible;
+    const prevVal = state.profile.isVisible !== false;
+    if (setVisibilityInFlight) {
+      if (inputEl) inputEl.checked = prevVal;
+      return false;
+    }
+    if (!isAuthed) {
+      state.profile.isVisible = prevVal;
+      if (inputEl) inputEl.checked = prevVal;
+      renderMe();
+      showToast('tg.open_in_tg');
+      return false;
+    }
+    setVisibilityInFlight = true;
+    state.profile.isVisible = targetVal;
+    save();
+    renderMe();
+    const toggleEl = inputEl || document.getElementById('meVisToggle');
+    if (toggleEl) toggleEl.disabled = true;
+    try {
+      const res = await callGateway('set_visibility', { is_visible: targetVal }, { silent: true });
+      if (!res.ok) {
+        state.profile.isVisible = prevVal;
+        save();
+        renderMe();
+        showToast('err.with_code', { msg: formatGatewayError('set_visibility', res.error, res.reason), code: diagCode(res) });
+        return false;
+      }
+      const serverVal = (res.data && typeof res.data.is_visible === 'boolean') ? res.data.is_visible : targetVal;
+      state.profile.isVisible = serverVal;
+      save();
+      renderMe();
+      haptic('success');
+      showToast(serverVal ? 'me.matching_resumed_toast' : 'me.matching_paused_toast');
+      return true;
+    } finally {
+      setVisibilityInFlight = false;
+      const el = document.getElementById('meVisToggle');
+      if (el) el.disabled = false;
+    }
   };
 
   window.ssUploadAvatar = async function(blob, localPreviewUrl) {
@@ -650,6 +701,7 @@
       avatarStatus: me.avatar_status || 'none',
       avatarUrl: me.avatar_url || '',
       voiceStatus: me.voice_status || 'none',
+      isVisible: me.is_visible !== false,
       gender: me.gender || state.profile.gender,
       targetGender: me.target_gender || state.profile.targetGender,
       city: me.city || state.profile.city,
@@ -953,6 +1005,10 @@
       showToast('tg.open_in_tg');
       return false;
     }
+    if (state.profile && state.profile.isVisible === false) {
+      showToast('greet.paused_self_tip');
+      return false;
+    }
     const tid = Number(soul.tgId);
     if (!Number.isFinite(tid) || tid <= 0) return false;
     if (sendGreetInFlight.has(tid)) return false;
@@ -960,7 +1016,12 @@
     try {
       const res = await callGateway('send_greet', { target_tg_id: tid }, { silent: true });
       if (!res.ok) {
-        if (res.error === 'daily_greet_limit' || res.error === 'already_greeted') {
+        if (
+          res.error === 'daily_greet_limit' ||
+          res.error === 'already_greeted' ||
+          res.error === 'matching_paused' ||
+          res.error === 'target_paused'
+        ) {
           showToast(formatGatewayError('send_greet', res.error, res.reason));
         } else {
           showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
