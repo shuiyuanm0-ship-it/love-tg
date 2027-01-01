@@ -453,9 +453,12 @@ body.lang-my .swipe-name .swipe-name-txt{overflow-x:hidden;overflow-y:visible;li
 body.lang-my .swipe-chip{font-size:12.5px;line-height:1.6;padding:3px 10px;height:auto;overflow:visible}
 body.lang-my .swipe-bio{font-size:13px;line-height:1.65}
 body.lang-my .swipe-voice{padding:11px 14px;min-height:56px}
-body.lang-my .swipe-act-btn{min-height:50px;height:auto;padding:9px 14px;font-size:14px;line-height:1.55;overflow:visible;border-radius:28px}
+body.lang-my .swipe-act-btn{min-height:52px;height:auto;padding:8px 14px 8px 9px;gap:8px;font-size:14px;line-height:1.55;overflow:visible;border-radius:999px}
 body.lang-my .swipe-btn-like{min-height:54px;font-size:14.5px}
-body.lang-my .swipe-quota-tip{font-size:12px;line-height:1.6}
+body.lang-my .swipe-act-btn .s-lbl{line-height:1.55;overflow:visible}
+body.lang-my .swipe-quota-tip{font-size:12px;line-height:1.6;padding:4px 12px;overflow:visible}
+body.lang-my .sk-label{font-size:12.5px;line-height:1.65}
+body.lang-my .swipe-error-card .swipe-retry-btn{font-size:14px;line-height:1.6;padding:10px 14px;height:auto}
 body.lang-my .swipe-done-card .swipe-replay-btn{font-size:14px;line-height:1.6;padding:10px 14px;height:auto}
 body.lang-my .empty-msg{font-size:13.5px;line-height:1.7}
 body.lang-my .empty-cta{font-size:13.5px;line-height:1.6;padding:9px 20px;height:auto;overflow:visible}
@@ -534,19 +537,20 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
   #view-me .me-sec-head{margin-bottom:8px}
 }
 @media (max-height:720px){
-  body.lang-my .swipe-photo{height:164px}
+  body.lang-my .swipe-photo,body.lang-my .sk-photo{height:164px}
   body.lang-my .swipe-emoji{font-size:72px}
 }
 @media (max-height:660px){
-  body.lang-my .swipe-photo{height:136px}
+  body.lang-my .swipe-photo,body.lang-my .sk-photo{height:136px}
   body.lang-my .swipe-photo-media{padding:46px 0 8px}
   body.lang-my .swipe-emoji{font-size:52px}
   body.lang-my .swipe-name{font-size:17.5px;line-height:1.45}
   body.lang-my .swipe-chip{font-size:11.5px;line-height:1.45;padding:2px 8px}
   body.lang-my .swipe-bio{font-size:12px;line-height:1.7}
   body.lang-my .swipe-voice{padding:8px 12px;min-height:48px}
-  body.lang-my .swipe-act-btn{min-height:44px;padding:7px 10px;font-size:13.5px;line-height:1.5}
-  body.lang-my .swipe-btn-like{min-height:46px;font-size:14px}
+  body.lang-my .swipe-act-btn{min-height:46px;padding:6px 10px 6px 8px;gap:6px;font-size:13.5px;line-height:1.5}
+  body.lang-my .swipe-btn-like{min-height:48px;font-size:14px}
+  body.lang-my .swipe-quota-tip{font-size:11.5px;line-height:1.5;padding:3px 10px}
   body.lang-my .bottom-nav{min-height:calc(64px + env(safe-area-inset-bottom));padding:4px 10px calc(4px + env(safe-area-inset-bottom))}
   #view-me .me-wrap{padding:4px 0 10px}
   #view-me .avatar-xl{width:58px;height:58px;font-size:27px;margin-bottom:6px}
@@ -575,7 +579,7 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
 }
 @media (prefers-reduced-motion:reduce){
   .dec-moon,.dec-float-a,.dec-float-b,.dec-twinkle-a,.dec-twinkle-b,
-  .view,.swipe-card,.sheet,.swipe-voice.playing .play-btn,
+  .view,.swipe-card,.sheet,.swipe-voice.playing .play-btn,.sk-shimmer::after,
   .mini-voice.playing .mini-waves span.lit,.voice-player.playing .w-bar.lit,
   .rec-dot,.voice-player.recording .play-btn{
     animation:none!important;

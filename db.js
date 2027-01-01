@@ -3,6 +3,7 @@
   const SB_KEY = 'sb_publishable_g4GLP2s1m5QBiIKHl7jvmg_HwhptCUt';
   const GATEWAY_URL = SB_URL + '/functions/v1/telegram-api';
   const REQUEST_TIMEOUT_MS = 10000;
+  const POOL_LOAD_TIMEOUT_MS = 8000;
   const UPLOAD_TIMEOUT_MS = 20000;
   const VOICE_SIGN_TTL_SEC = 3600;
   const GREET_POLL_MS = 5000;
@@ -33,8 +34,14 @@
     'audio/mpeg': 'mp3'
   };
 
-  const tgWebApp = window.Telegram && window.Telegram.WebApp;
-  const initData = (tgWebApp && typeof tgWebApp.initData === 'string') ? tgWebApp.initData.trim() : '';
+  function getTgWebApp() {
+    return (window.Telegram && window.Telegram.WebApp) || null;
+  }
+  function getInitData() {
+    const w = getTgWebApp();
+    return (w && typeof w.initData === 'string') ? w.initData.trim() : '';
+  }
+  const tgWebApp = getTgWebApp();
   const tgUnsafe = (tgWebApp && tgWebApp.initDataUnsafe) || null;
   const tgUser = (tgUnsafe && tgUnsafe.user) || null;
 
@@ -55,9 +62,11 @@
   // 仅作显示与本地比对，后端严格以验签后的 initData.user.id 为准
   let myTgId = (tgUser && tgUser.id != null && Number.isFinite(Number(tgUser.id)))
     ? Number(tgUser.id)
-    : parseTgIdFromInitData(initData);
+    : parseTgIdFromInitData(getInitData());
 
   let isAuthed = false;
+  let bootstrapInFlight = false;
+  let poolWatchdogTimer = null;
   let greetPollTimer = null;
   let listenPollTimer = null;
   let poolPollTimer = null;
@@ -78,6 +87,41 @@
   let voicePlayReqSeq = 0;
   let lastListenCount = null;
   let poolLoadedOnce = false;
+
+  function getPoolState() {
+    if (!window.ssPoolState || typeof window.ssPoolState !== 'object') {
+      window.ssPoolState = { status: 'loading', errorCode: '' };
+    }
+    return window.ssPoolState;
+  }
+
+  function clearPoolWatchdog() {
+    if (poolWatchdogTimer) {
+      clearTimeout(poolWatchdogTimer);
+      poolWatchdogTimer = null;
+    }
+  }
+
+  function setPoolState(status, errorCode) {
+    const ps = getPoolState();
+    ps.status = status;
+    ps.errorCode = errorCode ? String(errorCode) : '';
+    if (status !== 'loading') clearPoolWatchdog();
+    scheduleOrbitRender();
+  }
+
+  function startPoolWatchdog(reasonCode) {
+    clearPoolWatchdog();
+    if (poolLoadedOnce || SOULS.length > 0) return;
+    poolWatchdogTimer = setTimeout(() => {
+      poolWatchdogTimer = null;
+      if (poolLoadedOnce || SOULS.length > 0) return;
+      const ps = getPoolState();
+      if (ps.status === 'loading') {
+        setPoolState('error', reasonCode || 'pool_timeout');
+      }
+    }, POOL_LOAD_TIMEOUT_MS);
+  }
 
   async function fetchWithTimeout(url, init, timeoutMs) {
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -227,7 +271,8 @@
    */
   async function callGateway(action, payload, opts) {
     const options = opts || {};
-    if (!initData) {
+    const curInitData = getInitData();
+    if (!curInitData) {
       return { ok: false, error: 'missing_init_data', status: 0 };
     }
     if (!options.allowUnauthed && !isAuthed) {
@@ -246,7 +291,7 @@
           'apikey': SB_KEY
         },
         body: JSON.stringify({
-          initData,
+          initData: curInitData,
           action,
           payload: payload || {}
         }),
@@ -752,9 +797,17 @@
     }
     poolPollInFlight = true;
     try {
-      const poolRes = await callGateway('get_pool', { limit: 30 }, { silent: !!options.silent });
+      const poolRes = await callGateway('get_pool', { limit: 30 }, {
+        silent: !!options.silent,
+        timeoutMs: POOL_LOAD_TIMEOUT_MS
+      });
       lastPoolFetchAt = Date.now();
-      if (!poolRes.ok) return false;
+      if (!poolRes.ok) {
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', diagCode(poolRes));
+        }
+        return false;
+      }
 
       const users = Array.isArray(poolRes.data) ? poolRes.data : [];
       const visibleUsers = users.filter(u => u && !blockedIds.has(Number(u.tg_id)));
@@ -765,11 +818,6 @@
         const p = resolveVoicePath(u.voice_path);
         if (p) pathsToSign.push(p);
       });
-      const signedMap = await signVoicesBatch(pathsToSign);
-
-      if (options.myVoicePath && signedMap.has(options.myVoicePath)) {
-        myUrl = signedMap.get(options.myVoicePath);
-      }
 
       const existingById = new Map();
       SOULS.forEach(x => { if (x && x.id) existingById.set(x.id, x); });
@@ -782,8 +830,9 @@
         const sid = 'tg_' + tid;
         const vPath = resolveVoicePath(u.voice_path);
         const existing = existingById.get(sid);
+        const cachedVoice = vPath ? getValidCachedVoiceUrl(vPath) : null;
         const signedVoice = vPath
-          ? (signedMap.get(vPath) || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
+          ? (cachedVoice || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
           : null;
         const soulObj = {
           id: sid, tgId: tid, name: u.name || t('common.soul_num', { num: String(tid).slice(-4) }), gender: u.gender,
@@ -807,6 +856,24 @@
       // 以云端匹配池为准全量对齐 SOULS，移除已下线/被拉黑条目并更新改名等字段
       SOULS.splice(0, SOULS.length, ...nextSouls);
       poolLoadedOnce = true;
+      clearPoolWatchdog();
+      const ps = getPoolState();
+      ps.status = 'ready';
+      ps.errorCode = '';
+
+      // 异步后台批量签名语音，不阻塞首屏卡片渲染
+      if (pathsToSign.length) {
+        signVoicesBatch(pathsToSign).then(signedMap => {
+          if (options.myVoicePath && signedMap.has(options.myVoicePath)) {
+            myUrl = signedMap.get(options.myVoicePath);
+          }
+          SOULS.forEach(s => {
+            if (s && s.voicePath && signedMap.has(s.voicePath)) {
+              s.voiceUrl = signedMap.get(s.voicePath);
+            }
+          });
+        }).catch(() => {});
+      }
 
       let stateChanged = false;
       if (state.greets) {
@@ -871,8 +938,25 @@
 
   window.ssRefreshPool = refreshPool;
 
+  window.ssRetryPoolLoad = async function() {
+    if (poolPollInFlight || bootstrapInFlight) return false;
+    poolLoadedOnce = false;
+    setPoolState('loading', '');
+    startPoolWatchdog(isAuthed ? 'pool_timeout' : 'auth_timeout');
+    if (!isAuthed) {
+      return runBootstrap();
+    }
+    const ok = await refreshPool({ force: true, silent: false });
+    if (ok) {
+      refreshListens(true);
+      refreshGreets(true);
+      startPolling();
+    }
+    return ok;
+  };
+
   async function loadPoolAndVoices(myVoicePath) {
-    return refreshPool({ myVoicePath, force: true, silent: false, skipRender: true });
+    return refreshPool({ myVoicePath, force: true, silent: false, skipRender: false });
   }
 
   async function refreshListens(isPoll) {
@@ -1170,10 +1254,27 @@
       if (saved) myVoicePath = resolveVoicePath(saved.voice_path);
     }
 
-    await syncBlocksFromCloud();
-    await loadPoolAndVoices(myVoicePath);
-    await refreshListens(false);
-    await refreshGreets(false);
+    // 立即同步首屏骨架屏与头部，避免关掉引导弹窗后白屏
+    renderHeader(); renderRegion(); renderOrbit(); renderMe();
+
+    if (!state.setupDone) {
+      clearPoolWatchdog();
+      return;
+    }
+
+    if (!poolLoadedOnce && !SOULS.length) {
+      startPoolWatchdog('pool_timeout');
+    }
+
+    // 并行拉取匹配池、拉黑、收听、爱心，不再串行阻塞首屏卡片
+    await Promise.allSettled([
+      loadPoolAndVoices(myVoicePath),
+      syncBlocksFromCloud().then(() => {
+        if (poolLoadedOnce) scheduleOrbitRender();
+      }),
+      refreshListens(false),
+      refreshGreets(false)
+    ]);
 
     renderHeader(); renderRegion(); renderOrbit(); renderSignals(); renderMe();
     startPolling();
@@ -1182,10 +1283,18 @@
   // 接管原前端关键动作，仅在已鉴权时同步写入网关
   const _confirmOnboard = window.confirmOnboard;
   window.confirmOnboard = function() {
+    if (!poolLoadedOnce && !SOULS.length) {
+      const ps = getPoolState();
+      ps.status = 'loading';
+      ps.errorCode = '';
+      startPoolWatchdog('pool_timeout');
+    }
     _confirmOnboard();
+    if (!isAuthed) return;
     syncProfile().then(saved => {
       if (saved && blockedIds.size > 0) syncBlocksFromCloud();
       if (saved) refreshPool({ myVoicePath: resolveVoicePath(saved.voice_path), force: true, silent: true });
+      else if (!poolLoadedOnce && !SOULS.length) setPoolState('error', 'save_profile_failed');
     });
   };
 
@@ -1396,36 +1505,62 @@
     }
   };
 
-  // 启动验活流程：无 initData -> 降级预览；有 initData -> get_me 验活（返回 null 也算鉴权成功）
-  (async function bootstrap() {
-    if (!initData) {
-      showTgBanner('tg.open_in_tg_banner', { code: 'missing_init_data' });
-      return;
+  // 启动验活流程：无 initData -> 错误可重试；有 initData -> get_me 验活（返回 null 也算鉴权成功）
+  async function runBootstrap() {
+    if (bootstrapInFlight) return false;
+    bootstrapInFlight = true;
+    try {
+      const curInitData = getInitData();
+      if (!curInitData) {
+        showTgBanner('tg.open_in_tg_banner', { code: 'missing_init_data' });
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', 'missing_init_data');
+        }
+        return false;
+      }
+      if (!poolLoadedOnce && !SOULS.length) {
+        const ps = getPoolState();
+        ps.status = 'loading';
+        ps.errorCode = '';
+        startPoolWatchdog('auth_timeout');
+        scheduleOrbitRender();
+      }
+      const res = await callGateway('get_me', {}, {
+        allowUnauthed: true,
+        silent: true,
+        timeoutMs: POOL_LOAD_TIMEOUT_MS
+      });
+      if (!res.ok) {
+        authFailBanner(res);
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', diagCode(res));
+        }
+        return false;
+      }
+      isAuthed = true;
+      if (res.data && typeof res.data === 'object' && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
+        myTgId = Number(res.data.tg_id);
+      }
+      if (myTgId && state.ownerTgId && Number(state.ownerTgId) !== myTgId) {
+        // 切换 Telegram 账号时清理上一个账号的本地缓存，防止拉黑/互动串号
+        blockedIds.clear();
+        state.blocked = [];
+        state.heardBy = [];
+        state.greets = EMPTY_GREETS();
+        state.setupDone = false;
+        saveLocalBlocks();
+        save();
+      }
+      if (myTgId) {
+        state.ownerTgId = myTgId;
+        save();
+      }
+      stashPendingInviter();
+      await loadCloudData(res.data || null);
+      return true;
+    } finally {
+      bootstrapInFlight = false;
     }
-    const res = await callGateway('get_me', {}, { allowUnauthed: true, silent: true });
-    if (!res.ok) {
-      authFailBanner(res);
-      return;
-    }
-    isAuthed = true;
-    if (res.data && typeof res.data === 'object' && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
-      myTgId = Number(res.data.tg_id);
-    }
-    if (myTgId && state.ownerTgId && Number(state.ownerTgId) !== myTgId) {
-      // 切换 Telegram 账号时清理上一个账号的本地缓存，防止拉黑/互动串号
-      blockedIds.clear();
-      state.blocked = [];
-      state.heardBy = [];
-      state.greets = EMPTY_GREETS();
-      state.setupDone = false;
-      saveLocalBlocks();
-      save();
-    }
-    if (myTgId) {
-      state.ownerTgId = myTgId;
-      save();
-    }
-    stashPendingInviter();
-    await loadCloudData(res.data || null);
-  })();
+  }
+  runBootstrap();
 })();

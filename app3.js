@@ -26,7 +26,12 @@ window.ssUpdateCardQuota=function(){
   const el=document.getElementById('cardQuotaTip');
   if(el)el.textContent=txt;
   const sw=document.getElementById('swipeQuotaTip');
-  if(sw)sw.textContent=txt;
+  if(sw){
+    const span=sw.querySelector('.sq-txt');
+    if(span)span.textContent=txt;
+    else sw.textContent=txt;
+    sw.style.display=txt?'':'none';
+  }
 };
 function openSoulCard(s){
   activeSoul=s;isBlind=false;stopAll();

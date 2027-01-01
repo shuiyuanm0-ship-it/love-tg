@@ -16,6 +16,7 @@ function inviteFriendToYinThan(){
 window.inviteFriendToYinThan=inviteFriendToYinThan;
 
 const SWIPE_MUTE_KEY='yinthan_muted';
+window.ssPoolState=window.ssPoolState||{status:'loading',errorCode:''};
 let swipeMuted=(()=>{try{return localStorage.getItem(SWIPE_MUTE_KEY)==='1';}catch(e){return false;}})();
 let swipeQueue=[];
 let swipeSkipped=new Set();
@@ -27,6 +28,7 @@ let swipeFilterKey='';
 let _planetJustActivated=false;
 let _swipeLikeInFlight=false;
 let _swipeCardAvSig='';
+let _swipeAutoplaySeq=0;
 const _preloadedImgs=new Set();
 let _preloadAudio=null;
 let _preloadedVoiceUrl='';
@@ -115,6 +117,23 @@ function playSwipeCardVoice(s,isAutoplay){
   playVoice('s_'+s.id,el,s.sec,null,s.voiceUrl||null,{isAutoplay:!!isAutoplay});
 }
 
+function scheduleSwipeAutoplay(s){
+  if(!s||!canAutoplaySwipe(s))return;
+  const sid=s.id;
+  const seq=++_swipeAutoplaySeq;
+  const run=()=>{
+    if(seq!==_swipeAutoplaySeq)return;
+    const cur=getCurrentSwipeSoul();
+    if(!cur||cur.id!==sid||!canAutoplaySwipe(cur))return;
+    try{playSwipeCardVoice(cur,true);}catch(e){}
+  };
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(()=>setTimeout(run,0));
+  }else{
+    setTimeout(run,0);
+  }
+}
+
 function toggleSwipeVoice(){
   const cur=getCurrentSwipeSoul();
   if(!cur)return;
@@ -131,6 +150,31 @@ const EMPTY_ICO_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.
 const EMPTY_ICO_SENT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
 const EMPTY_ICO_CHAT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>';
 const EMPTY_ICO_WAVE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/><path d="M8 8v8"/><path d="M16 8v8"/><path d="M4 11v2"/><path d="M20 11v2"/></svg>';
+const EMPTY_ICO_RETRY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+const SWIPE_ICO_NEXT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 6.5L6.5 17.5"/><path d="M6.5 6.5l11 11"/></svg>';
+const SWIPE_ICO_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6l-1.35-1.24C5.4 14.66 2 11.56 2 7.82 2 4.78 4.42 2.4 7.5 2.4c1.74 0 3.41.81 4.5 2.09A5.98 5.98 0 0 1 16.5 2.4C19.58 2.4 22 4.78 22 7.82c0 3.74-3.4 6.84-8.65 11.54L12 20.6z"/></svg>';
+const SWIPE_ICO_SENT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2l-1.2-1.1C5.9 14.7 2.8 11.9 2.8 8.4 2.8 5.7 5 3.6 7.7 3.6c1.55 0 3.04.72 4 1.86.96-1.14 2.45-1.86 4-1.86 2.7 0 4.9 2.1 4.9 4.8 0 3.5-3.1 6.3-8 10.7L12 20.2z"/><polyline points="9.2 11.4 11.2 13.4 15.2 9.4"/></svg>';
+const SWIPE_ICO_EXCHANGED='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.1 7.5L3 21l1.9-5.6A8.4 8.4 0 1 1 21 11.5z"/><path d="M12 14.5l-.6-.55C9.4 12.1 8.1 10.95 8.1 9.5a2.1 2.1 0 0 1 2.1-2.1c.7 0 1.38.33 1.8.86.42-.53 1.1-.86 1.8-.86a2.1 2.1 0 0 1 2.1 2.1c0 1.45-1.3 2.6-3.3 4.45l-.6.55z"/></svg>';
+const SWIPE_ICO_QUOTA_HEART='<svg class="sq-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6l-1.35-1.24C5.4 14.66 2 11.56 2 7.82 2 4.78 4.42 2.4 7.5 2.4c1.74 0 3.41.81 4.5 2.09A5.98 5.98 0 0 1 16.5 2.4C19.58 2.4 22 4.78 22 7.82c0 3.74-3.4 6.84-8.65 11.54L12 20.6z"/></svg>';
+
+function renderSwipeSkeletonHtml(){
+  return `<div class="swipe-skeleton" id="swipeSkeleton" aria-busy="true" aria-label="${esc(t('swipe.loading_label'))}"><div class="sk-photo sk-shimmer"><div class="sk-photo-ring"></div></div><div class="sk-body"><div class="sk-line sk-name sk-shimmer"></div><div class="sk-chips"><span class="sk-chip sk-shimmer"></span><span class="sk-chip sk-chip-sm sk-shimmer"></span></div><div class="sk-line sk-bio sk-shimmer"></div><div class="sk-voice sk-shimmer"><span class="sk-play"></span><span class="sk-wave"></span></div><div class="sk-label">${esc(t('swipe.loading_label'))}</div></div></div>`;
+}
+
+function renderSwipeErrorHtml(code){
+  return `<div class="orbit-empty orbit-empty-card swipe-error-card" id="swipeErrorCard"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_RETRY}</div><div class="oe-title">${esc(t('swipe.load_fail_title'))}</div><div class="oe-desc">${esc(t('swipe.load_fail_desc'))}</div><div class="swipe-err-code" id="swipeErrCode">${esc(t('swipe.load_fail_code',{code:code||'timeout'}))}</div><button type="button" class="oe-btn oe-btn-primary swipe-retry-btn" id="swipeRetryBtn" onclick="retrySwipePool()">${esc(t('swipe.retry_btn'))}</button></div>`;
+}
+
+function retrySwipePool(){
+  haptic('light');
+  if(typeof window.ssRetryPoolLoad==='function'){
+    window.ssRetryPoolLoad();
+  }else{
+    window.ssPoolState={status:'loading',errorCode:''};
+    renderOrbit(true);
+  }
+}
+window.retrySwipePool=retrySwipePool;
 
 function swipePhotoMediaHtml(s){
   const url=safeAvatarUrl(s&&s.avatarUrl);
@@ -173,15 +217,16 @@ function toggleSwipeMute(){
 function renderSwipeHeartBtn(s){
   const gs=getGreetStateForPeer(s&&s.tgId);
   const dis=_swipeLikeInFlight?' disabled':'';
-  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
-  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico">🤍</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
-  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
-  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
+  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico s-ico-exchanged" aria-hidden="true">${SWIPE_ICO_EXCHANGED}</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
+  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico s-ico-sent" aria-hidden="true">${SWIPE_ICO_SENT}</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
+  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like received" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
+  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
 }
 
 function renderSwipeControlsHtml(s){
   const quota=typeof window.formatGreetQuotaText==='function'?window.formatGreetQuotaText():'';
-  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico">✕</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div><div class="swipe-quota-tip" id="swipeQuotaTip">${esc(quota)}</div>`;
+  const quotaHtml=quota?`<div class="swipe-quota-tip" id="swipeQuotaTip">${SWIPE_ICO_QUOTA_HEART}<span class="sq-txt">${esc(quota)}</span></div>`:`<div class="swipe-quota-tip" id="swipeQuotaTip" style="display:none"></div>`;
+  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico s-ico-next" aria-hidden="true">${SWIPE_ICO_NEXT}</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div>${quotaHtml}`;
 }
 
 function formatSwipeBio(s){
@@ -278,7 +323,7 @@ function mountSwipeCard(s,shouldAutoplay){
   bindSwipeGesture(card);
   syncPlanetActiveSoul();
   if(shouldAutoplay&&canAutoplaySwipe(s)){
-    playSwipeCardVoice(s,true);
+    scheduleSwipeAutoplay(s);
   }
 }
 
@@ -362,12 +407,30 @@ function renderOrbit(force){
   }
 
   const lang=ssGetLang();
+  const poolState=window.ssPoolState||{status:'ready',errorCode:''};
   if(!swipeCurrentId){
     if(swipeRenderedMode==='card')stopAll();
     swipeRenderedId=null;
     const pv=document.getElementById('view-planet');
     if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open'))activeSoul=null;
     ctrls.innerHTML='';ctrls.style.display='none';
+    if(!pool.length&&poolState.status==='loading'){
+      const mode='loading';
+      if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
+        swipeRenderedMode=mode;swipeRenderedLang=lang;
+        deck.innerHTML=renderSwipeSkeletonHtml();
+      }
+      return;
+    }
+    if(!pool.length&&poolState.status==='error'){
+      const errCode=poolState.errorCode||'timeout';
+      const mode='error:'+errCode;
+      if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
+        swipeRenderedMode=mode;swipeRenderedLang=lang;
+        deck.innerHTML=renderSwipeErrorHtml(errCode);
+      }
+      return;
+    }
     const isDone=pool.length>0;
     const mode=isDone?'done':'empty';
     if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
@@ -395,7 +458,7 @@ function renderOrbit(force){
   }else{
     syncSwipeCardInPlace(cur);
     if(justActivated&&!vKey&&canAutoplaySwipe(cur)){
-      playSwipeCardVoice(cur,true);
+      scheduleSwipeAutoplay(cur);
     }
   }
 

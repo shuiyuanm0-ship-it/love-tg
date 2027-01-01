@@ -69,6 +69,11 @@
     'swipe.badge_next': { zh: '跳过', en: 'SKIP', my: 'ကျော်မယ်' },
     'swipe.muted_toast': { zh: '已静音', en: 'Muted', my: 'အသံပိတ်လိုက်ပြီ' },
     'swipe.unmuted_toast': { zh: '已开启声音', en: 'Sound on', my: 'အသံဖွင့်လိုက်ပြီ' },
+    'swipe.loading_label': { zh: '正在寻找同频声音...', en: 'Finding voices nearby...', my: 'အသံတွေ ရှာနေတယ်...' },
+    'swipe.load_fail_title': { zh: '暂时加载失败', en: 'Could not load voices', my: 'အသံတွေ ဖွင့်မရသေးဘူး' },
+    'swipe.load_fail_desc': { zh: '网络有点慢，点下面重试一下吧', en: 'Connection took too long. Tap below to try again.', my: 'အင်တာနက်နည်းနည်းနှေးနေတယ်၊ အောက်ကခလုတ်နှိပ်ပြီး ပြန်စမ်းကြည့်နော်' },
+    'swipe.load_fail_code': { zh: '原因码：{code}', en: 'Code: {code}', my: 'ကုဒ် - {code}' },
+    'swipe.retry_btn': { zh: '重新加载', en: 'Retry', my: 'ပြန်စမ်းမယ်' },
 
     // 轨道状态动态模板
     'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'တွေ့ချင်တဲ့သူ အရင်ရွေးထားနော်' },

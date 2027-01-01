@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <meta name="app-version" content="20270101u" />
+  <meta name="app-version" content="20270101v" />
   <title>YinThan</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -231,36 +231,139 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
 .swipe-voice:active .play-btn{transform:scale(.92)}
 .swipe-voice.playing .play-btn{animation:playHalo 1.5s ease-out infinite}
 @keyframes playHalo{0%{box-shadow:0 0 0 0 rgba(94,234,212,.55),0 4px 20px rgba(94,234,212,.5)}70%{box-shadow:0 0 0 10px rgba(94,234,212,0),0 4px 20px rgba(94,234,212,.5)}100%{box-shadow:0 0 0 0 rgba(94,234,212,0),0 4px 20px rgba(94,234,212,.5)}}
-.swipe-controls{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0;padding:2px 0 2px}
-.swipe-btn-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.42fr);gap:14px;align-items:center}
+.swipe-controls{width:100%;display:flex;flex-direction:column;align-items:center;gap:9px;flex-shrink:0;padding:2px 0 2px}
+.swipe-btn-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:12px;align-items:stretch}
 .swipe-act-btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:7px;
-  min-height:52px;height:auto;padding:11px 16px;border-radius:999px;
-  font-size:15px;font-weight:800;line-height:1.3;cursor:pointer;
-  transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .18s,filter .14s;min-width:0;
+  position:relative;overflow:hidden;
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  min-height:54px;height:auto;padding:8px 16px 8px 10px;border-radius:999px;
+  font-size:15px;font-weight:800;line-height:1.25;letter-spacing:.015em;cursor:pointer;
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1),box-shadow .18s ease,filter .14s ease;
+  min-width:0;
 }
-.swipe-act-btn:active{transform:scale(.94);filter:brightness(.95)}
-.swipe-act-btn .s-ico{font-size:16px;line-height:1;flex-shrink:0}
-.swipe-act-btn .s-lbl{min-width:0;overflow-wrap:break-word}
+.swipe-act-btn::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 52%);
+}
+.swipe-act-btn:active{transform:translateY(1.5px) scale(.955);filter:brightness(.97)}
+.swipe-act-btn:disabled{opacity:.88;cursor:default}
+.swipe-act-btn .s-ico{
+  position:relative;z-index:1;
+  width:34px;height:34px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1);
+}
+.swipe-act-btn:active .s-ico{transform:scale(.9)}
+.swipe-act-btn .s-lbl{position:relative;z-index:1;min-width:0;overflow-wrap:break-word;text-align:center}
 .swipe-btn-next{
-  border:1px solid rgba(148,197,255,.22);background:rgba(18,30,86,.66);color:var(--text-2);
-  backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(3,7,30,.34),inset 0 1px 0 rgba(255,255,255,.12);
+  border:1px solid rgba(165,204,255,.26);
+  background:linear-gradient(160deg,rgba(32,50,126,.82) 0%,rgba(15,26,76,.9) 100%);
+  color:#e6f0ff;backdrop-filter:blur(14px);
+  box-shadow:0 10px 24px rgba(3,7,30,.46),0 2px 6px rgba(3,7,30,.32),inset 0 1px 0 rgba(255,255,255,.22);
 }
-.swipe-btn-next:active{color:var(--text)}
+.swipe-btn-next .s-ico-next{
+  background:rgba(148,197,255,.15);border:1px solid rgba(191,208,245,.24);color:#cbdcf8;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+}
+.swipe-btn-next .s-ico-next svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round}
+.swipe-btn-next:active{color:#fff;box-shadow:0 5px 14px rgba(3,7,30,.42),inset 0 1px 0 rgba(255,255,255,.18)}
 .swipe-btn-like{
-  min-height:56px;font-size:16px;
-  border:none;background:linear-gradient(135deg,#ff7a90 0%,#f43f8e 52%,#a855f7 100%);color:#fff;
-  box-shadow:0 10px 28px rgba(244,63,142,.44),0 2px 10px rgba(168,85,247,.26),inset 0 1px 0 rgba(255,255,255,.42);
+  min-height:56px;font-size:15.5px;
+  border:1px solid rgba(255,200,228,.34);
+  background:linear-gradient(135deg,#ff7eb6 0%,#f43f8e 48%,#c026d3 100%);color:#fff;
+  box-shadow:0 12px 30px rgba(244,63,142,.48),0 4px 12px rgba(192,38,211,.28),inset 0 1px 0 rgba(255,255,255,.46),inset 0 -2px 6px rgba(136,19,55,.22);
 }
-.swipe-btn-like .s-ico{font-size:18px}
-.swipe-btn-like.sent{background:var(--glass-strong);color:var(--text-2);border:1px solid var(--line);box-shadow:none;cursor:default}
-.swipe-btn-like.exchanged{background:linear-gradient(135deg,#a7f3d0 0%,#5eead4 50%,#14b8a6 100%);color:#032e2c;box-shadow:0 10px 26px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.55)}
-.swipe-quota-tip{font-size:11.5px;color:var(--text-3);text-align:center;line-height:1.4;letter-spacing:.01em}
+.swipe-btn-like .s-ico-heart{
+  width:36px;height:36px;
+  background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.38);color:#fff;
+  box-shadow:0 4px 12px rgba(159,18,57,.28),inset 0 1px 1px rgba(255,255,255,.5);
+}
+.swipe-btn-like .s-ico-heart svg{width:18px;height:18px;fill:currentColor;stroke:none;filter:drop-shadow(0 2px 4px rgba(159,18,57,.3))}
+.swipe-btn-like.received{
+  background:linear-gradient(135deg,#fb7185 0%,#f43f5e 46%,#ec4899 100%);
+  box-shadow:0 12px 30px rgba(244,63,94,.48),0 4px 12px rgba(236,72,153,.28),inset 0 1px 0 rgba(255,255,255,.46);
+}
+.swipe-btn-like.sent{
+  background:linear-gradient(155deg,rgba(36,48,112,.72) 0%,rgba(20,30,78,.82) 100%);
+  color:#d8e2ff;border:1px solid rgba(196,181,253,.3);
+  box-shadow:0 6px 18px rgba(3,7,30,.32),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.swipe-btn-like.sent .s-ico-sent{
+  background:rgba(196,181,253,.16);border:1px solid rgba(196,181,253,.3);color:#c4b5fd;
+}
+.swipe-btn-like.sent .s-ico-sent svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.swipe-btn-like.exchanged{
+  border:1px solid rgba(167,243,208,.55);
+  background:linear-gradient(135deg,#86efac 0%,#2dd4bf 50%,#0ea5e9 100%);color:#032c2a;
+  box-shadow:0 12px 28px rgba(45,212,191,.42),0 4px 12px rgba(14,165,233,.24),inset 0 1px 0 rgba(255,255,255,.62);
+}
+.swipe-btn-like.exchanged .s-ico-exchanged{
+  background:rgba(3,44,42,.12);border:1px solid rgba(255,255,255,.42);color:#032c2a;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35);
+}
+.swipe-btn-like.exchanged .s-ico-exchanged svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.swipe-quota-tip{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;max-width:100%;
+  padding:4px 12px;border-radius:999px;
+  background:rgba(15,26,78,.56);border:1px solid rgba(148,197,255,.2);
+  backdrop-filter:blur(8px);
+  box-shadow:0 4px 14px rgba(3,7,30,.24),inset 0 1px 0 rgba(255,255,255,.1);
+  font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;
+  color:rgba(212,226,255,.88);text-align:center;line-height:1.4;letter-spacing:.015em;
+}
+.swipe-quota-tip .sq-ico{width:12px;height:12px;fill:#fb7185;flex-shrink:0;filter:drop-shadow(0 0 6px rgba(251,113,133,.55))}
 .swipe-done-card .swipe-replay-btn{width:100%;flex:none;margin-bottom:10px;padding:12px 16px;font-size:14.5px;min-height:46px}
+.swipe-skeleton{
+  width:100%;display:flex;flex-direction:column;border-radius:26px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(20,34,96,.74) 0%,rgba(13,22,68,.88) 52%,rgba(10,17,58,.94) 100%);
+  border:1px solid rgba(148,197,255,.22);backdrop-filter:blur(16px);
+  box-shadow:0 18px 44px rgba(3,7,30,.52),0 0 24px rgba(94,234,212,.08),inset 0 1px 0 rgba(255,255,255,.18);
+}
+.sk-shimmer{
+  position:relative;overflow:hidden;
+  background:rgba(148,197,255,.1);
+}
+.sk-shimmer::after{
+  content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.11) 48%,transparent 100%);
+  animation:skShimmer 1.45s ease-in-out infinite;
+}
+@keyframes skShimmer{100%{transform:translateX(100%)}}
+.sk-photo{
+  width:100%;height:236px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,rgba(36,56,142,.45),rgba(20,30,86,.62));
+}
+.sk-photo-ring{
+  width:88px;height:88px;border-radius:50%;
+  border:2px solid rgba(94,234,212,.22);background:rgba(255,255,255,.05);
+  box-shadow:0 0 28px rgba(94,234,212,.12);
+}
+.sk-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:11px}
+.sk-line{border-radius:999px;height:14px}
+.sk-name{width:46%;height:22px}
+.sk-chips{display:flex;gap:8px}
+.sk-chip{width:76px;height:22px;border-radius:999px}
+.sk-chip-sm{width:94px}
+.sk-bio{width:84%;height:14px}
+.sk-voice{
+  height:56px;border-radius:20px;padding:0 14px;
+  display:flex;align-items:center;gap:12px;
+  border:1px solid rgba(94,234,212,.18);
+}
+.sk-play{width:38px;height:38px;border-radius:50%;background:rgba(94,234,212,.2);flex-shrink:0}
+.sk-wave{flex:1;height:12px;border-radius:999px;background:rgba(148,197,255,.16)}
+.sk-label{font-size:12px;color:var(--text-3);text-align:center;margin-top:2px;letter-spacing:.02em}
+.swipe-error-card .swipe-err-code{
+  display:inline-block;margin:0 auto 14px;padding:4px 12px;border-radius:999px;
+  background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.3);
+  color:#fda4af;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  max-width:100%;overflow-wrap:anywhere;
+}
+.swipe-error-card .swipe-retry-btn{width:100%;flex:none;min-height:46px;padding:11px 18px;font-size:14.5px}
 @media (max-height:760px){
   .tabs-bar{padding:2px 0 8px;margin-bottom:4px}
   .swipe-stage{gap:10px}
-  .swipe-photo{height:194px}
+  .swipe-photo,.sk-photo{height:194px}
   .swipe-photo-media{padding:48px 0 12px}
   .swipe-emoji{font-size:90px}
   .swipe-body{padding:8px 15px 14px;gap:8px}
@@ -268,10 +371,10 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   .swipe-voice{padding:11px 14px}
   .swipe-voice .play-btn{width:40px;height:40px}
   .swipe-btn-like{min-height:52px}
-  .swipe-act-btn{min-height:48px}
+  .swipe-act-btn{min-height:50px}
 }
 @media (max-height:710px){
-  .swipe-photo{height:170px}
+  .swipe-photo,.sk-photo{height:170px}
   .swipe-photo-media{padding:48px 0 10px}
   .swipe-emoji{font-size:76px}
 }
@@ -279,8 +382,11 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   header{padding:10px 14px 6px}
   .tabs-bar{padding:0 0 6px;margin-bottom:4px}
   .swipe-stage{gap:8px;padding:0 0 2px}
-  .swipe-card{border-radius:24px}
-  .swipe-photo{height:140px}
+  .swipe-card,.swipe-skeleton{border-radius:24px}
+  .swipe-photo,.sk-photo{height:140px}
+  .sk-photo-ring{width:64px;height:64px}
+  .sk-body{padding:10px 13px 12px;gap:8px}
+  .sk-voice{height:48px}
   .swipe-photo-tools{padding:8px 10px 0}
   .swipe-photo-media{padding:46px 0 8px}
   .swipe-emoji{font-size:56px}
@@ -293,9 +399,14 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
   .swipe-voice .play-btn{width:36px;height:36px}
   .swipe-voice .play-btn svg{width:14px;height:14px}
   .swipe-btn-row{gap:10px}
-  .swipe-act-btn{min-height:44px;padding:8px 12px;font-size:14px}
-  .swipe-btn-like{min-height:46px;font-size:14.5px}
-  .swipe-controls{gap:5px}
+  .swipe-act-btn{min-height:46px;padding:6px 12px 6px 8px;gap:7px;font-size:14px}
+  .swipe-act-btn .s-ico{width:28px;height:28px}
+  .swipe-btn-like .s-ico-heart{width:30px;height:30px}
+  .swipe-btn-like .s-ico-heart svg{width:15px;height:15px}
+  .swipe-btn-next .s-ico-next svg{width:13px;height:13px}
+  .swipe-btn-like{min-height:48px;font-size:14.5px}
+  .swipe-quota-tip{padding:3px 10px;font-size:11px}
+  .swipe-controls{gap:6px}
 }
 .prompt-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--glass-card);border:1px solid var(--line);border-radius:24px;padding:12px 16px;margin-bottom:10px;cursor:pointer;box-shadow:var(--card-shadow)}
 .prompt-kicker{font-size:10px;color:var(--accent);font-weight:700;margin-bottom:2px}.prompt-q{font-size:13px;color:var(--text)}
@@ -781,9 +892,12 @@ body.lang-my .swipe-name .swipe-name-txt{overflow-x:hidden;overflow-y:visible;li
 body.lang-my .swipe-chip{font-size:12.5px;line-height:1.6;padding:3px 10px;height:auto;overflow:visible}
 body.lang-my .swipe-bio{font-size:13px;line-height:1.65}
 body.lang-my .swipe-voice{padding:11px 14px;min-height:56px}
-body.lang-my .swipe-act-btn{min-height:50px;height:auto;padding:9px 14px;font-size:14px;line-height:1.55;overflow:visible;border-radius:28px}
+body.lang-my .swipe-act-btn{min-height:52px;height:auto;padding:8px 14px 8px 9px;gap:8px;font-size:14px;line-height:1.55;overflow:visible;border-radius:999px}
 body.lang-my .swipe-btn-like{min-height:54px;font-size:14.5px}
-body.lang-my .swipe-quota-tip{font-size:12px;line-height:1.6}
+body.lang-my .swipe-act-btn .s-lbl{line-height:1.55;overflow:visible}
+body.lang-my .swipe-quota-tip{font-size:12px;line-height:1.6;padding:4px 12px;overflow:visible}
+body.lang-my .sk-label{font-size:12.5px;line-height:1.65}
+body.lang-my .swipe-error-card .swipe-retry-btn{font-size:14px;line-height:1.6;padding:10px 14px;height:auto}
 body.lang-my .swipe-done-card .swipe-replay-btn{font-size:14px;line-height:1.6;padding:10px 14px;height:auto}
 body.lang-my .empty-msg{font-size:13.5px;line-height:1.7}
 body.lang-my .empty-cta{font-size:13.5px;line-height:1.6;padding:9px 20px;height:auto;overflow:visible}
@@ -862,19 +976,20 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
   #view-me .me-sec-head{margin-bottom:8px}
 }
 @media (max-height:720px){
-  body.lang-my .swipe-photo{height:164px}
+  body.lang-my .swipe-photo,body.lang-my .sk-photo{height:164px}
   body.lang-my .swipe-emoji{font-size:72px}
 }
 @media (max-height:660px){
-  body.lang-my .swipe-photo{height:136px}
+  body.lang-my .swipe-photo,body.lang-my .sk-photo{height:136px}
   body.lang-my .swipe-photo-media{padding:46px 0 8px}
   body.lang-my .swipe-emoji{font-size:52px}
   body.lang-my .swipe-name{font-size:17.5px;line-height:1.45}
   body.lang-my .swipe-chip{font-size:11.5px;line-height:1.45;padding:2px 8px}
   body.lang-my .swipe-bio{font-size:12px;line-height:1.7}
   body.lang-my .swipe-voice{padding:8px 12px;min-height:48px}
-  body.lang-my .swipe-act-btn{min-height:44px;padding:7px 10px;font-size:13.5px;line-height:1.5}
-  body.lang-my .swipe-btn-like{min-height:46px;font-size:14px}
+  body.lang-my .swipe-act-btn{min-height:46px;padding:6px 10px 6px 8px;gap:6px;font-size:13.5px;line-height:1.5}
+  body.lang-my .swipe-btn-like{min-height:48px;font-size:14px}
+  body.lang-my .swipe-quota-tip{font-size:11.5px;line-height:1.5;padding:3px 10px}
   body.lang-my .bottom-nav{min-height:calc(64px + env(safe-area-inset-bottom));padding:4px 10px calc(4px + env(safe-area-inset-bottom))}
   #view-me .me-wrap{padding:4px 0 10px}
   #view-me .avatar-xl{width:58px;height:58px;font-size:27px;margin-bottom:6px}
@@ -903,7 +1018,7 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
 }
 @media (prefers-reduced-motion:reduce){
   .dec-moon,.dec-float-a,.dec-float-b,.dec-twinkle-a,.dec-twinkle-b,
-  .view,.swipe-card,.sheet,.swipe-voice.playing .play-btn,
+  .view,.swipe-card,.sheet,.swipe-voice.playing .play-btn,.sk-shimmer::after,
   .mini-voice.playing .mini-waves span.lit,.voice-player.playing .w-bar.lit,
   .rec-dot,.voice-player.recording .play-btn{
     animation:none!important;
@@ -1159,6 +1274,11 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
     'swipe.badge_next': { zh: '跳过', en: 'SKIP', my: 'ကျော်မယ်' },
     'swipe.muted_toast': { zh: '已静音', en: 'Muted', my: 'အသံပိတ်လိုက်ပြီ' },
     'swipe.unmuted_toast': { zh: '已开启声音', en: 'Sound on', my: 'အသံဖွင့်လိုက်ပြီ' },
+    'swipe.loading_label': { zh: '正在寻找同频声音...', en: 'Finding voices nearby...', my: 'အသံတွေ ရှာနေတယ်...' },
+    'swipe.load_fail_title': { zh: '暂时加载失败', en: 'Could not load voices', my: 'အသံတွေ ဖွင့်မရသေးဘူး' },
+    'swipe.load_fail_desc': { zh: '网络有点慢，点下面重试一下吧', en: 'Connection took too long. Tap below to try again.', my: 'အင်တာနက်နည်းနည်းနှေးနေတယ်၊ အောက်ကခလုတ်နှိပ်ပြီး ပြန်စမ်းကြည့်နော်' },
+    'swipe.load_fail_code': { zh: '原因码：{code}', en: 'Code: {code}', my: 'ကုဒ် - {code}' },
+    'swipe.retry_btn': { zh: '重新加载', en: 'Retry', my: 'ပြန်စမ်းမယ်' },
 
     // 轨道状态动态模板
     'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'တွေ့ချင်တဲ့သူ အရင်ရွေးထားနော်' },
@@ -2353,6 +2473,7 @@ function inviteFriendToYinThan(){
 window.inviteFriendToYinThan=inviteFriendToYinThan;
 
 const SWIPE_MUTE_KEY='yinthan_muted';
+window.ssPoolState=window.ssPoolState||{status:'loading',errorCode:''};
 let swipeMuted=(()=>{try{return localStorage.getItem(SWIPE_MUTE_KEY)==='1';}catch(e){return false;}})();
 let swipeQueue=[];
 let swipeSkipped=new Set();
@@ -2364,6 +2485,7 @@ let swipeFilterKey='';
 let _planetJustActivated=false;
 let _swipeLikeInFlight=false;
 let _swipeCardAvSig='';
+let _swipeAutoplaySeq=0;
 const _preloadedImgs=new Set();
 let _preloadAudio=null;
 let _preloadedVoiceUrl='';
@@ -2452,6 +2574,23 @@ function playSwipeCardVoice(s,isAutoplay){
   playVoice('s_'+s.id,el,s.sec,null,s.voiceUrl||null,{isAutoplay:!!isAutoplay});
 }
 
+function scheduleSwipeAutoplay(s){
+  if(!s||!canAutoplaySwipe(s))return;
+  const sid=s.id;
+  const seq=++_swipeAutoplaySeq;
+  const run=()=>{
+    if(seq!==_swipeAutoplaySeq)return;
+    const cur=getCurrentSwipeSoul();
+    if(!cur||cur.id!==sid||!canAutoplaySwipe(cur))return;
+    try{playSwipeCardVoice(cur,true);}catch(e){}
+  };
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(()=>setTimeout(run,0));
+  }else{
+    setTimeout(run,0);
+  }
+}
+
 function toggleSwipeVoice(){
   const cur=getCurrentSwipeSoul();
   if(!cur)return;
@@ -2468,6 +2607,31 @@ const EMPTY_ICO_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.
 const EMPTY_ICO_SENT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
 const EMPTY_ICO_CHAT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>';
 const EMPTY_ICO_WAVE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/><path d="M8 8v8"/><path d="M16 8v8"/><path d="M4 11v2"/><path d="M20 11v2"/></svg>';
+const EMPTY_ICO_RETRY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+const SWIPE_ICO_NEXT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 6.5L6.5 17.5"/><path d="M6.5 6.5l11 11"/></svg>';
+const SWIPE_ICO_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6l-1.35-1.24C5.4 14.66 2 11.56 2 7.82 2 4.78 4.42 2.4 7.5 2.4c1.74 0 3.41.81 4.5 2.09A5.98 5.98 0 0 1 16.5 2.4C19.58 2.4 22 4.78 22 7.82c0 3.74-3.4 6.84-8.65 11.54L12 20.6z"/></svg>';
+const SWIPE_ICO_SENT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2l-1.2-1.1C5.9 14.7 2.8 11.9 2.8 8.4 2.8 5.7 5 3.6 7.7 3.6c1.55 0 3.04.72 4 1.86.96-1.14 2.45-1.86 4-1.86 2.7 0 4.9 2.1 4.9 4.8 0 3.5-3.1 6.3-8 10.7L12 20.2z"/><polyline points="9.2 11.4 11.2 13.4 15.2 9.4"/></svg>';
+const SWIPE_ICO_EXCHANGED='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.1 7.5L3 21l1.9-5.6A8.4 8.4 0 1 1 21 11.5z"/><path d="M12 14.5l-.6-.55C9.4 12.1 8.1 10.95 8.1 9.5a2.1 2.1 0 0 1 2.1-2.1c.7 0 1.38.33 1.8.86.42-.53 1.1-.86 1.8-.86a2.1 2.1 0 0 1 2.1 2.1c0 1.45-1.3 2.6-3.3 4.45l-.6.55z"/></svg>';
+const SWIPE_ICO_QUOTA_HEART='<svg class="sq-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6l-1.35-1.24C5.4 14.66 2 11.56 2 7.82 2 4.78 4.42 2.4 7.5 2.4c1.74 0 3.41.81 4.5 2.09A5.98 5.98 0 0 1 16.5 2.4C19.58 2.4 22 4.78 22 7.82c0 3.74-3.4 6.84-8.65 11.54L12 20.6z"/></svg>';
+
+function renderSwipeSkeletonHtml(){
+  return `<div class="swipe-skeleton" id="swipeSkeleton" aria-busy="true" aria-label="${esc(t('swipe.loading_label'))}"><div class="sk-photo sk-shimmer"><div class="sk-photo-ring"></div></div><div class="sk-body"><div class="sk-line sk-name sk-shimmer"></div><div class="sk-chips"><span class="sk-chip sk-shimmer"></span><span class="sk-chip sk-chip-sm sk-shimmer"></span></div><div class="sk-line sk-bio sk-shimmer"></div><div class="sk-voice sk-shimmer"><span class="sk-play"></span><span class="sk-wave"></span></div><div class="sk-label">${esc(t('swipe.loading_label'))}</div></div></div>`;
+}
+
+function renderSwipeErrorHtml(code){
+  return `<div class="orbit-empty orbit-empty-card swipe-error-card" id="swipeErrorCard"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_RETRY}</div><div class="oe-title">${esc(t('swipe.load_fail_title'))}</div><div class="oe-desc">${esc(t('swipe.load_fail_desc'))}</div><div class="swipe-err-code" id="swipeErrCode">${esc(t('swipe.load_fail_code',{code:code||'timeout'}))}</div><button type="button" class="oe-btn oe-btn-primary swipe-retry-btn" id="swipeRetryBtn" onclick="retrySwipePool()">${esc(t('swipe.retry_btn'))}</button></div>`;
+}
+
+function retrySwipePool(){
+  haptic('light');
+  if(typeof window.ssRetryPoolLoad==='function'){
+    window.ssRetryPoolLoad();
+  }else{
+    window.ssPoolState={status:'loading',errorCode:''};
+    renderOrbit(true);
+  }
+}
+window.retrySwipePool=retrySwipePool;
 
 function swipePhotoMediaHtml(s){
   const url=safeAvatarUrl(s&&s.avatarUrl);
@@ -2510,15 +2674,16 @@ function toggleSwipeMute(){
 function renderSwipeHeartBtn(s){
   const gs=getGreetStateForPeer(s&&s.tgId);
   const dis=_swipeLikeInFlight?' disabled':'';
-  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
-  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico">🤍</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
-  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
-  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
+  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico s-ico-exchanged" aria-hidden="true">${SWIPE_ICO_EXCHANGED}</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
+  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico s-ico-sent" aria-hidden="true">${SWIPE_ICO_SENT}</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
+  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like received" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
+  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico s-ico-heart" aria-hidden="true">${SWIPE_ICO_HEART}</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
 }
 
 function renderSwipeControlsHtml(s){
   const quota=typeof window.formatGreetQuotaText==='function'?window.formatGreetQuotaText():'';
-  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico">✕</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div><div class="swipe-quota-tip" id="swipeQuotaTip">${esc(quota)}</div>`;
+  const quotaHtml=quota?`<div class="swipe-quota-tip" id="swipeQuotaTip">${SWIPE_ICO_QUOTA_HEART}<span class="sq-txt">${esc(quota)}</span></div>`:`<div class="swipe-quota-tip" id="swipeQuotaTip" style="display:none"></div>`;
+  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico s-ico-next" aria-hidden="true">${SWIPE_ICO_NEXT}</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div>${quotaHtml}`;
 }
 
 function formatSwipeBio(s){
@@ -2615,7 +2780,7 @@ function mountSwipeCard(s,shouldAutoplay){
   bindSwipeGesture(card);
   syncPlanetActiveSoul();
   if(shouldAutoplay&&canAutoplaySwipe(s)){
-    playSwipeCardVoice(s,true);
+    scheduleSwipeAutoplay(s);
   }
 }
 
@@ -2699,12 +2864,30 @@ function renderOrbit(force){
   }
 
   const lang=ssGetLang();
+  const poolState=window.ssPoolState||{status:'ready',errorCode:''};
   if(!swipeCurrentId){
     if(swipeRenderedMode==='card')stopAll();
     swipeRenderedId=null;
     const pv=document.getElementById('view-planet');
     if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open'))activeSoul=null;
     ctrls.innerHTML='';ctrls.style.display='none';
+    if(!pool.length&&poolState.status==='loading'){
+      const mode='loading';
+      if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
+        swipeRenderedMode=mode;swipeRenderedLang=lang;
+        deck.innerHTML=renderSwipeSkeletonHtml();
+      }
+      return;
+    }
+    if(!pool.length&&poolState.status==='error'){
+      const errCode=poolState.errorCode||'timeout';
+      const mode='error:'+errCode;
+      if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
+        swipeRenderedMode=mode;swipeRenderedLang=lang;
+        deck.innerHTML=renderSwipeErrorHtml(errCode);
+      }
+      return;
+    }
     const isDone=pool.length>0;
     const mode=isDone?'done':'empty';
     if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
@@ -2732,7 +2915,7 @@ function renderOrbit(force){
   }else{
     syncSwipeCardInPlace(cur);
     if(justActivated&&!vKey&&canAutoplaySwipe(cur)){
-      playSwipeCardVoice(cur,true);
+      scheduleSwipeAutoplay(cur);
     }
   }
 
@@ -3052,7 +3235,12 @@ window.ssUpdateCardQuota=function(){
   const el=document.getElementById('cardQuotaTip');
   if(el)el.textContent=txt;
   const sw=document.getElementById('swipeQuotaTip');
-  if(sw)sw.textContent=txt;
+  if(sw){
+    const span=sw.querySelector('.sq-txt');
+    if(span)span.textContent=txt;
+    else sw.textContent=txt;
+    sw.style.display=txt?'':'none';
+  }
 };
 function openSoulCard(s){
   activeSoul=s;isBlind=false;stopAll();
@@ -3409,6 +3597,7 @@ else if(!state.setupDone)openOnboardSheet();
   const SB_KEY = 'sb_publishable_g4GLP2s1m5QBiIKHl7jvmg_HwhptCUt';
   const GATEWAY_URL = SB_URL + '/functions/v1/telegram-api';
   const REQUEST_TIMEOUT_MS = 10000;
+  const POOL_LOAD_TIMEOUT_MS = 8000;
   const UPLOAD_TIMEOUT_MS = 20000;
   const VOICE_SIGN_TTL_SEC = 3600;
   const GREET_POLL_MS = 5000;
@@ -3439,8 +3628,14 @@ else if(!state.setupDone)openOnboardSheet();
     'audio/mpeg': 'mp3'
   };
 
-  const tgWebApp = window.Telegram && window.Telegram.WebApp;
-  const initData = (tgWebApp && typeof tgWebApp.initData === 'string') ? tgWebApp.initData.trim() : '';
+  function getTgWebApp() {
+    return (window.Telegram && window.Telegram.WebApp) || null;
+  }
+  function getInitData() {
+    const w = getTgWebApp();
+    return (w && typeof w.initData === 'string') ? w.initData.trim() : '';
+  }
+  const tgWebApp = getTgWebApp();
   const tgUnsafe = (tgWebApp && tgWebApp.initDataUnsafe) || null;
   const tgUser = (tgUnsafe && tgUnsafe.user) || null;
 
@@ -3461,9 +3656,11 @@ else if(!state.setupDone)openOnboardSheet();
   // 仅作显示与本地比对，后端严格以验签后的 initData.user.id 为准
   let myTgId = (tgUser && tgUser.id != null && Number.isFinite(Number(tgUser.id)))
     ? Number(tgUser.id)
-    : parseTgIdFromInitData(initData);
+    : parseTgIdFromInitData(getInitData());
 
   let isAuthed = false;
+  let bootstrapInFlight = false;
+  let poolWatchdogTimer = null;
   let greetPollTimer = null;
   let listenPollTimer = null;
   let poolPollTimer = null;
@@ -3484,6 +3681,41 @@ else if(!state.setupDone)openOnboardSheet();
   let voicePlayReqSeq = 0;
   let lastListenCount = null;
   let poolLoadedOnce = false;
+
+  function getPoolState() {
+    if (!window.ssPoolState || typeof window.ssPoolState !== 'object') {
+      window.ssPoolState = { status: 'loading', errorCode: '' };
+    }
+    return window.ssPoolState;
+  }
+
+  function clearPoolWatchdog() {
+    if (poolWatchdogTimer) {
+      clearTimeout(poolWatchdogTimer);
+      poolWatchdogTimer = null;
+    }
+  }
+
+  function setPoolState(status, errorCode) {
+    const ps = getPoolState();
+    ps.status = status;
+    ps.errorCode = errorCode ? String(errorCode) : '';
+    if (status !== 'loading') clearPoolWatchdog();
+    scheduleOrbitRender();
+  }
+
+  function startPoolWatchdog(reasonCode) {
+    clearPoolWatchdog();
+    if (poolLoadedOnce || SOULS.length > 0) return;
+    poolWatchdogTimer = setTimeout(() => {
+      poolWatchdogTimer = null;
+      if (poolLoadedOnce || SOULS.length > 0) return;
+      const ps = getPoolState();
+      if (ps.status === 'loading') {
+        setPoolState('error', reasonCode || 'pool_timeout');
+      }
+    }, POOL_LOAD_TIMEOUT_MS);
+  }
 
   async function fetchWithTimeout(url, init, timeoutMs) {
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -3633,7 +3865,8 @@ else if(!state.setupDone)openOnboardSheet();
    */
   async function callGateway(action, payload, opts) {
     const options = opts || {};
-    if (!initData) {
+    const curInitData = getInitData();
+    if (!curInitData) {
       return { ok: false, error: 'missing_init_data', status: 0 };
     }
     if (!options.allowUnauthed && !isAuthed) {
@@ -3652,7 +3885,7 @@ else if(!state.setupDone)openOnboardSheet();
           'apikey': SB_KEY
         },
         body: JSON.stringify({
-          initData,
+          initData: curInitData,
           action,
           payload: payload || {}
         }),
@@ -4158,9 +4391,17 @@ else if(!state.setupDone)openOnboardSheet();
     }
     poolPollInFlight = true;
     try {
-      const poolRes = await callGateway('get_pool', { limit: 30 }, { silent: !!options.silent });
+      const poolRes = await callGateway('get_pool', { limit: 30 }, {
+        silent: !!options.silent,
+        timeoutMs: POOL_LOAD_TIMEOUT_MS
+      });
       lastPoolFetchAt = Date.now();
-      if (!poolRes.ok) return false;
+      if (!poolRes.ok) {
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', diagCode(poolRes));
+        }
+        return false;
+      }
 
       const users = Array.isArray(poolRes.data) ? poolRes.data : [];
       const visibleUsers = users.filter(u => u && !blockedIds.has(Number(u.tg_id)));
@@ -4171,11 +4412,6 @@ else if(!state.setupDone)openOnboardSheet();
         const p = resolveVoicePath(u.voice_path);
         if (p) pathsToSign.push(p);
       });
-      const signedMap = await signVoicesBatch(pathsToSign);
-
-      if (options.myVoicePath && signedMap.has(options.myVoicePath)) {
-        myUrl = signedMap.get(options.myVoicePath);
-      }
 
       const existingById = new Map();
       SOULS.forEach(x => { if (x && x.id) existingById.set(x.id, x); });
@@ -4188,8 +4424,9 @@ else if(!state.setupDone)openOnboardSheet();
         const sid = 'tg_' + tid;
         const vPath = resolveVoicePath(u.voice_path);
         const existing = existingById.get(sid);
+        const cachedVoice = vPath ? getValidCachedVoiceUrl(vPath) : null;
         const signedVoice = vPath
-          ? (signedMap.get(vPath) || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
+          ? (cachedVoice || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
           : null;
         const soulObj = {
           id: sid, tgId: tid, name: u.name || t('common.soul_num', { num: String(tid).slice(-4) }), gender: u.gender,
@@ -4213,6 +4450,24 @@ else if(!state.setupDone)openOnboardSheet();
       // 以云端匹配池为准全量对齐 SOULS，移除已下线/被拉黑条目并更新改名等字段
       SOULS.splice(0, SOULS.length, ...nextSouls);
       poolLoadedOnce = true;
+      clearPoolWatchdog();
+      const ps = getPoolState();
+      ps.status = 'ready';
+      ps.errorCode = '';
+
+      // 异步后台批量签名语音，不阻塞首屏卡片渲染
+      if (pathsToSign.length) {
+        signVoicesBatch(pathsToSign).then(signedMap => {
+          if (options.myVoicePath && signedMap.has(options.myVoicePath)) {
+            myUrl = signedMap.get(options.myVoicePath);
+          }
+          SOULS.forEach(s => {
+            if (s && s.voicePath && signedMap.has(s.voicePath)) {
+              s.voiceUrl = signedMap.get(s.voicePath);
+            }
+          });
+        }).catch(() => {});
+      }
 
       let stateChanged = false;
       if (state.greets) {
@@ -4277,8 +4532,25 @@ else if(!state.setupDone)openOnboardSheet();
 
   window.ssRefreshPool = refreshPool;
 
+  window.ssRetryPoolLoad = async function() {
+    if (poolPollInFlight || bootstrapInFlight) return false;
+    poolLoadedOnce = false;
+    setPoolState('loading', '');
+    startPoolWatchdog(isAuthed ? 'pool_timeout' : 'auth_timeout');
+    if (!isAuthed) {
+      return runBootstrap();
+    }
+    const ok = await refreshPool({ force: true, silent: false });
+    if (ok) {
+      refreshListens(true);
+      refreshGreets(true);
+      startPolling();
+    }
+    return ok;
+  };
+
   async function loadPoolAndVoices(myVoicePath) {
-    return refreshPool({ myVoicePath, force: true, silent: false, skipRender: true });
+    return refreshPool({ myVoicePath, force: true, silent: false, skipRender: false });
   }
 
   async function refreshListens(isPoll) {
@@ -4576,10 +4848,27 @@ else if(!state.setupDone)openOnboardSheet();
       if (saved) myVoicePath = resolveVoicePath(saved.voice_path);
     }
 
-    await syncBlocksFromCloud();
-    await loadPoolAndVoices(myVoicePath);
-    await refreshListens(false);
-    await refreshGreets(false);
+    // 立即同步首屏骨架屏与头部，避免关掉引导弹窗后白屏
+    renderHeader(); renderRegion(); renderOrbit(); renderMe();
+
+    if (!state.setupDone) {
+      clearPoolWatchdog();
+      return;
+    }
+
+    if (!poolLoadedOnce && !SOULS.length) {
+      startPoolWatchdog('pool_timeout');
+    }
+
+    // 并行拉取匹配池、拉黑、收听、爱心，不再串行阻塞首屏卡片
+    await Promise.allSettled([
+      loadPoolAndVoices(myVoicePath),
+      syncBlocksFromCloud().then(() => {
+        if (poolLoadedOnce) scheduleOrbitRender();
+      }),
+      refreshListens(false),
+      refreshGreets(false)
+    ]);
 
     renderHeader(); renderRegion(); renderOrbit(); renderSignals(); renderMe();
     startPolling();
@@ -4588,10 +4877,18 @@ else if(!state.setupDone)openOnboardSheet();
   // 接管原前端关键动作，仅在已鉴权时同步写入网关
   const _confirmOnboard = window.confirmOnboard;
   window.confirmOnboard = function() {
+    if (!poolLoadedOnce && !SOULS.length) {
+      const ps = getPoolState();
+      ps.status = 'loading';
+      ps.errorCode = '';
+      startPoolWatchdog('pool_timeout');
+    }
     _confirmOnboard();
+    if (!isAuthed) return;
     syncProfile().then(saved => {
       if (saved && blockedIds.size > 0) syncBlocksFromCloud();
       if (saved) refreshPool({ myVoicePath: resolveVoicePath(saved.voice_path), force: true, silent: true });
+      else if (!poolLoadedOnce && !SOULS.length) setPoolState('error', 'save_profile_failed');
     });
   };
 
@@ -4802,38 +5099,64 @@ else if(!state.setupDone)openOnboardSheet();
     }
   };
 
-  // 启动验活流程：无 initData -> 降级预览；有 initData -> get_me 验活（返回 null 也算鉴权成功）
-  (async function bootstrap() {
-    if (!initData) {
-      showTgBanner('tg.open_in_tg_banner', { code: 'missing_init_data' });
-      return;
+  // 启动验活流程：无 initData -> 错误可重试；有 initData -> get_me 验活（返回 null 也算鉴权成功）
+  async function runBootstrap() {
+    if (bootstrapInFlight) return false;
+    bootstrapInFlight = true;
+    try {
+      const curInitData = getInitData();
+      if (!curInitData) {
+        showTgBanner('tg.open_in_tg_banner', { code: 'missing_init_data' });
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', 'missing_init_data');
+        }
+        return false;
+      }
+      if (!poolLoadedOnce && !SOULS.length) {
+        const ps = getPoolState();
+        ps.status = 'loading';
+        ps.errorCode = '';
+        startPoolWatchdog('auth_timeout');
+        scheduleOrbitRender();
+      }
+      const res = await callGateway('get_me', {}, {
+        allowUnauthed: true,
+        silent: true,
+        timeoutMs: POOL_LOAD_TIMEOUT_MS
+      });
+      if (!res.ok) {
+        authFailBanner(res);
+        if (!poolLoadedOnce && !SOULS.length) {
+          setPoolState('error', diagCode(res));
+        }
+        return false;
+      }
+      isAuthed = true;
+      if (res.data && typeof res.data === 'object' && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
+        myTgId = Number(res.data.tg_id);
+      }
+      if (myTgId && state.ownerTgId && Number(state.ownerTgId) !== myTgId) {
+        // 切换 Telegram 账号时清理上一个账号的本地缓存，防止拉黑/互动串号
+        blockedIds.clear();
+        state.blocked = [];
+        state.heardBy = [];
+        state.greets = EMPTY_GREETS();
+        state.setupDone = false;
+        saveLocalBlocks();
+        save();
+      }
+      if (myTgId) {
+        state.ownerTgId = myTgId;
+        save();
+      }
+      stashPendingInviter();
+      await loadCloudData(res.data || null);
+      return true;
+    } finally {
+      bootstrapInFlight = false;
     }
-    const res = await callGateway('get_me', {}, { allowUnauthed: true, silent: true });
-    if (!res.ok) {
-      authFailBanner(res);
-      return;
-    }
-    isAuthed = true;
-    if (res.data && typeof res.data === 'object' && res.data.tg_id != null && Number.isFinite(Number(res.data.tg_id))) {
-      myTgId = Number(res.data.tg_id);
-    }
-    if (myTgId && state.ownerTgId && Number(state.ownerTgId) !== myTgId) {
-      // 切换 Telegram 账号时清理上一个账号的本地缓存，防止拉黑/互动串号
-      blockedIds.clear();
-      state.blocked = [];
-      state.heardBy = [];
-      state.greets = EMPTY_GREETS();
-      state.setupDone = false;
-      saveLocalBlocks();
-      save();
-    }
-    if (myTgId) {
-      state.ownerTgId = myTgId;
-      save();
-    }
-    stashPendingInviter();
-    await loadCloudData(res.data || null);
-  })();
+  }
+  runBootstrap();
 })();
 
 </script>
