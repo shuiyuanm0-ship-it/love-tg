@@ -13,6 +13,15 @@
   const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
   const BLOCKED_STORAGE_KEY = 'ss_blocked';
   const INVITER_STORAGE_KEY = 'ss_pending_inviter';
+  const ALLOWED_LANGS = ['my', 'zh', 'en'];
+
+  function getCurrentLang() {
+    try {
+      const raw = String(localStorage.getItem('ss_lang') || '').trim().toLowerCase();
+      if (ALLOWED_LANGS.includes(raw)) return raw;
+    } catch (e) {}
+    return 'my';
+  }
 
   const AUDIO_MIME_TO_EXT = {
     'audio/mp4': 'm4a',
@@ -97,6 +106,7 @@
   const ACTION_ERROR_FALLBACKS = {
     get_me: '获取个人档案失败，请稍后重试',
     save_profile: '档案同步失败，请稍后重试',
+    set_language: '语言偏好同步失败',
     get_pool: '加载匹配池失败，请稍后重试',
     send_greet: '爱心发送失败，请稍后重试',
     list_greets: '爱心列表加载失败',
@@ -132,6 +142,7 @@
       case 'invalid_city': return '地区名称不合法';
       case 'invalid_bio': return '简介过长（最多200字）';
       case 'invalid_tags': return '兴趣标签格式有误（最多4个）';
+      case 'invalid_language': return '不支持的语言设置';
       case 'invalid_reason': return '举报原因无效';
       case 'daily_greet_limit': return '今日爱心次数已达上限（10次），明天再来吧';
       case 'already_greeted': return '你已经向对方发送过爱心啦';
@@ -477,6 +488,7 @@
       mood: (p.mood || '深夜失眠中').slice(0, 32),
       bio: (p.bio || '').slice(0, 200),
       tags,
+      language: getCurrentLang(),
       voice_path: voicePath,
       voice_sec: voiceSec
     };
@@ -504,6 +516,19 @@
     }
     return null;
   }
+
+  let langSyncTimer = null;
+  window.ssSyncLanguage = function(lang) {
+    if (!isAuthed) return;
+    const norm = typeof lang === 'string' ? lang.trim().toLowerCase() : getCurrentLang();
+    const safeLang = ALLOWED_LANGS.includes(norm) ? norm : 'my';
+    if (langSyncTimer) clearTimeout(langSyncTimer);
+    langSyncTimer = setTimeout(() => {
+      langSyncTimer = null;
+      if (!isAuthed) return;
+      callGateway('set_language', { language: safeLang }, { silent: true }).catch(() => {});
+    }, 250);
+  };
 
   window.ssUploadAvatar = async function(blob, localPreviewUrl) {
     if (!isAuthed) {

@@ -60,6 +60,7 @@
     '双方同意爱心后，这里会显示对方的 Telegram 账号': { my: 'နှစ်ဦးစလုံး သဘောတူပြီးနောက် Telegram အကောင့်ကို ဤနေရာတွင် ပြသမည်', en: 'Telegram usernames appear here once both accept.' }, // 缅语待 AB 校对
     '对方暂未设置 Telegram 用户名': { my: 'တစ်ဖက်လူသည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ', en: 'This user has not set a Telegram username yet' }, // 缅语待 AB 校对
     '你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系': { my: 'သင်သည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ။ Telegram ဆက်တင် → အသုံးပြုသူအမည် တွင် သတ်မှတ်ပေးပါ', en: 'You have no Telegram username yet. Go to Telegram Settings → Username so matches can reach you.' }, // 缅语待 AB 校对
+    '先给机器人 @love_match_2026_bot 发个 /start，才能收到爱心提醒': { my: 'အသည်းသတိပေးချက်များ ရရှိရန် @love_match_2026_bot သို့ /start ကို ဦးစွာပို့ပေးပါ', en: 'Send /start to @love_match_2026_bot first to receive heart alerts' }, // 缅语待 AB 校对
     '提醒：不要转账，不要轻信陌生人资金往来': { my: 'သတိပေးချက် - ငွေမလွှဲပါနှင့်၊ သူစိမ်းများနှင့် ငွေကြေးကိစ္စ မယုံပါနှင့်', en: 'Safety tip: Never send money or trust financial requests from strangers.' }, // 缅语待 AB 校对
     '已发送爱心，等待对方同意': { my: 'အသည်းပို့ပြီးပါပြီ၊ တစ်ဖက်လူ၏ သဘောတူညီမှုကို စောင့်နေသည်', en: 'Heart sent! Waiting for response' }, // 缅语待 AB 校对
     '今日爱心次数已达上限（10次），明天再来吧': { my: 'ယနေ့ အသည်းပို့ခွင့် (၁၀ ကြိမ်) ပြည့်သွားပါပြီ၊ မနက်ဖြန်မှ ပြန်လာပါ', en: 'Daily heart limit reached (10/day). Come back tomorrow!' }, // 缅语待 AB 校对
@@ -184,6 +185,7 @@
     btn.textContent = LABELS[curLang];
     applyLang(document.body);
     if (typeof window.renderDailyPrompt === 'function') window.renderDailyPrompt();
+    if (typeof window.ssSyncLanguage === 'function') window.ssSyncLanguage(curLang);
   };
   const hdrSlot = document.querySelector('header .header-actions') || document.querySelector('header');
   (hdrSlot || document.body).appendChild(btn);

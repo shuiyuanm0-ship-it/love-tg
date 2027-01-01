@@ -10,6 +10,129 @@ export const DAILY_GREET_LIMIT = 10;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
+export const MINI_APP_URL = "https://shuiyuanm0-ship-it.github.io/love-tg/start.html";
+export const NOTIFY_TIMEOUT_MS = 3000;
+
+// 机器人通知三语文案（与前端默认语言保持一致，无档案或无值默认回退 my；缅语待 AB 校对）
+export const GREET_NOTIFY_COPY = {
+  greet_received: {
+    zh: "有人喜欢你的声音 ❤️ 打开 SoulSpace 看看",
+    en: "Someone likes your voice ❤️ Open SoulSpace to see",
+    // 缅语待 AB 校对
+    my: "တစ်ယောက်ယောက် သင့်အသံကို နှစ်သက်နေပါသည် ❤️ SoulSpace ဖွင့်ကြည့်ပါ",
+  },
+  greet_accepted: {
+    zh: "对方同意了，已交换账号 ❤️ 打开 SoulSpace 看看",
+    en: "They accepted! Accounts exchanged ❤️ Open SoulSpace to see",
+    // 缅语待 AB 校对
+    my: "တစ်ဖက်လူက လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ ❤️ SoulSpace ဖွင့်ကြည့်ပါ",
+  },
+  open_app_btn: {
+    zh: "打开 SoulSpace",
+    en: "Open SoulSpace",
+    // 缅语待 AB 校对
+    my: "SoulSpace ဖွင့်ရန်",
+  },
+};
+
+const ALLOWED_LANGUAGES = new Set(["zh", "en", "my"]);
+const DEFAULT_LANGUAGE = "my";
+
+function resolveNotifyLang(profile) {
+  const raw =
+    profile && typeof profile.language === "string"
+      ? profile.language.trim().toLowerCase()
+      : "";
+  if (ALLOWED_LANGUAGES.has(raw)) return raw;
+  return DEFAULT_LANGUAGE;
+}
+
+export function buildGreetNotifyPayload(type, chatId, profile) {
+  const lang = resolveNotifyLang(profile);
+  const templates = GREET_NOTIFY_COPY[type] || GREET_NOTIFY_COPY.greet_received;
+  const text = templates[lang] || templates[DEFAULT_LANGUAGE];
+  const btnText =
+    GREET_NOTIFY_COPY.open_app_btn[lang] ||
+    GREET_NOTIFY_COPY.open_app_btn[DEFAULT_LANGUAGE];
+  return {
+    chat_id: chatId,
+    text,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          {
+            text: btnText,
+            web_app: { url: MINI_APP_URL },
+          },
+        ],
+      ],
+    },
+  };
+}
+
+/**
+ * 创建 Telegram Bot sendMessage 通知器（带 AbortController 超时与静默容错）。
+ * 403（未 /start 或拉黑）与其他错误均静默忽略，绝不抛出异常、绝不打印 token。
+ */
+export function createTelegramNotifier({
+  botToken,
+  fetchImpl,
+  timeoutMs = NOTIFY_TIMEOUT_MS,
+} = {}) {
+  const token = typeof botToken === "string" ? botToken.trim() : "";
+  const effectiveTimeout =
+    typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : NOTIFY_TIMEOUT_MS;
+
+  return async function notifyTelegram(payload) {
+    if (!token || typeof fetchImpl !== "function" || !payload || !isPositiveSafeInt(payload.chat_id)) {
+      return { ok: false, skipped: true };
+    }
+
+    const controller = new AbortController();
+    let timer = null;
+    const timeoutPromise = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        try {
+          controller.abort();
+        } catch {
+          // ignore abort errors
+        }
+        resolve({ ok: false, timedOut: true });
+      }, effectiveTimeout);
+    });
+
+    const requestPromise = (async () => {
+      try {
+        const resp = await fetchImpl(
+          `https://api.telegram.org/bot${token}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          },
+        );
+        if (!resp || !resp.ok) {
+          return { ok: false, status: resp ? resp.status : 0 };
+        }
+        return { ok: true, status: resp.status };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.name : "unknown_error",
+        };
+      }
+    })();
+
+    try {
+      return await Promise.race([requestPromise, timeoutPromise]);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  };
+}
 
 const ALLOWED_GENDERS = new Set(["男生", "女生"]);
 const ALLOWED_AVATARS = new Set(["🦊", "🐱", "🦉", "🐳", "🐰", "🐼", "🦋", "🌙", "🪐"]);
@@ -41,7 +164,7 @@ const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
 const AVATAR_PATH_RE = /^(\d+)\/avatar\.(jpg|jpeg|png|webp)$/;
 
 const ME_SELECT_COLS =
-  "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
+  "tg_id,name,avatar,avatar_path,avatar_status,gender,target_gender,city,mood,bio,tags,language,voice_path,voice_sec,voice_status,account_status,created_at,updated_at,last_active_at";
 const POOL_SELECT_COLS =
   "tg_id,name,avatar,avatar_path,avatar_status,gender,city,mood,bio,tags,voice_path,voice_sec,voice_status,last_active_at";
 
@@ -51,6 +174,7 @@ const POOL_SELECT_COLS =
 export const DEFAULT_RATE_LIMITS = {
   get_me: { max: 60, windowMs: 60_000 },
   save_profile: { max: 20, windowMs: 60_000 },
+  set_language: { max: 30, windowMs: 60_000 },
   get_pool: { max: 60, windowMs: 60_000 },
   send_signal: { max: 20, windowMs: 60_000 },
   get_signals: { max: 60, windowMs: 60_000 },
@@ -260,6 +384,9 @@ async function getBidirectionalBlockSet(db, tgId) {
  *   botToken: string,
  *   now?: () => number,
  *   rateLimits?: Record<string, { max: number, windowMs: number }>,
+ *   notifyTelegram?: (payload: { chat_id: number, text: string, reply_markup?: any }) => Promise<any>,
+ *   fetchImpl?: typeof fetch,
+ *   notifyTimeoutMs?: number,
  * }} deps
  */
 export function createGatewayHandler(deps) {
@@ -270,7 +397,27 @@ export function createGatewayHandler(deps) {
     botToken,
     now = () => Date.now(),
     rateLimits = DEFAULT_RATE_LIMITS,
+    notifyTelegram,
+    fetchImpl,
+    notifyTimeoutMs = NOTIFY_TIMEOUT_MS,
   } = deps;
+
+  const sendBotNotify =
+    typeof notifyTelegram === "function"
+      ? async (payload) => {
+          try {
+            return await notifyTelegram(payload);
+          } catch {
+            return { ok: false, error: "notify_failed" };
+          }
+        }
+      : typeof fetchImpl === "function"
+        ? createTelegramNotifier({
+            botToken,
+            fetchImpl,
+            timeoutMs: notifyTimeoutMs,
+          })
+        : null;
 
   // 内存限频表：key = `${tgId}:${action}` -> { count, resetAt }
   // 注意：Edge Function isolate 重启或扩缩容时该 Map 会清零。
@@ -424,10 +571,22 @@ export function createGatewayHandler(deps) {
         }
         const voiceSec = voicePath ? rawVoiceSec : 0;
 
+        let requestedLanguage = null;
+        if (payload.language !== undefined) {
+          if (typeof payload.language !== "string") {
+            return errResult("invalid_language", 400);
+          }
+          const normLang = payload.language.trim().toLowerCase();
+          if (!ALLOWED_LANGUAGES.has(normLang)) {
+            return errResult("invalid_language", 400);
+          }
+          requestedLanguage = normLang;
+        }
+
         // 读取旧档案，禁止客户端篡改 voice_status / avatar_status / account_status
         const { data: existing, error: exErr } = await db
           .from("soul_profiles")
-          .select("tg_id,voice_path,voice_status,avatar_path,avatar_status,account_status")
+          .select("tg_id,voice_path,voice_status,avatar_path,avatar_status,account_status,language")
           .eq("tg_id", tgId)
           .maybeSingle();
         if (exErr) throw new Error("db_save_profile_read_failed");
@@ -474,6 +633,13 @@ export function createGatewayHandler(deps) {
         }
 
         const accountStatus = existing ? existing.account_status : "active";
+        const existingLang =
+          existing && typeof existing.language === "string"
+            ? existing.language.trim().toLowerCase()
+            : "";
+        const language =
+          requestedLanguage ||
+          (ALLOWED_LANGUAGES.has(existingLang) ? existingLang : DEFAULT_LANGUAGE);
 
         // tg_username 严格取验签后的 Telegram user，不信任客户端 payload
         const tgUsername =
@@ -494,6 +660,7 @@ export function createGatewayHandler(deps) {
           mood,
           bio,
           tags,
+          language,
           voice_path: voicePath,
           voice_sec: voiceSec,
           voice_status: voiceStatus,
@@ -519,6 +686,27 @@ export function createGatewayHandler(deps) {
           savedAvatarUrl = signed[saved.avatar_path] || null;
         }
         return okResult({ ...saved, avatar_url: savedAvatarUrl });
+      }
+
+      case "set_language": {
+        if (typeof payload.language !== "string") {
+          return errResult("invalid_language", 400);
+        }
+        const language = payload.language.trim().toLowerCase();
+        if (!ALLOWED_LANGUAGES.has(language)) {
+          return errResult("invalid_language", 400);
+        }
+        const { data: updated, error: updErr } = await db
+          .from("soul_profiles")
+          .update({ language, updated_at: nowIso })
+          .eq("tg_id", tgId)
+          .select("tg_id,language")
+          .maybeSingle();
+        if (updErr) throw new Error("db_set_language_failed");
+        if (!updated) {
+          return okResult({ updated: false, language });
+        }
+        return okResult({ updated: true, language: updated.language });
       }
 
       case "get_pool": {
@@ -1130,7 +1318,7 @@ export function createGatewayHandler(deps) {
 
         const { data: profiles, error: profErr } = await db
           .from("soul_profiles")
-          .select("tg_id,account_status")
+          .select("tg_id,account_status,language")
           .in("tg_id", [tgId, targetTgId]);
         if (profErr) throw new Error("db_send_greet_profiles_failed");
 
@@ -1206,6 +1394,13 @@ export function createGatewayHandler(deps) {
             return errResult("already_greeted", 409);
           }
           throw new Error("db_send_greet_insert_failed");
+        }
+
+        // 新建 pending greet 成功后静默通知接收方（403/超时/网络异常均不影响主流程）
+        if (sendBotNotify) {
+          await sendBotNotify(
+            buildGreetNotifyPayload("greet_received", targetTgId, target),
+          );
         }
 
         return okResult({
@@ -1404,13 +1599,17 @@ export function createGatewayHandler(deps) {
         }
 
         const nextStatus = decision === "accept" ? "accepted" : "rejected";
-        const { error: updErr } = await db
+        const { data: updatedRows, error: updErr } = await db
           .from("soul_greets")
           .update({ status: nextStatus, responded_at: nowIso })
           .eq("id", greetId)
           .eq("receiver_tg_id", tgId)
-          .eq("status", "pending");
+          .eq("status", "pending")
+          .select("id");
         if (updErr) throw new Error("db_respond_greet_update_failed");
+        if (Array.isArray(updatedRows) && updatedRows.length === 0) {
+          return errResult("greet_already_responded", 409);
+        }
 
         if (nextStatus === "rejected") {
           return okResult({
@@ -1420,13 +1619,20 @@ export function createGatewayHandler(deps) {
           });
         }
 
-        // 同意后仅返回对方公开档案 + tg_username（无用户名时为 null）
+        // 同意后仅返回对方公开档案 + tg_username（无用户名时为 null）；同步读取 language 用于通知文案
         const { data: senderProf, error: spErr } = await db
           .from("soul_profiles")
-          .select(`${POOL_SELECT_COLS},tg_username`)
+          .select(`${POOL_SELECT_COLS},tg_username,language`)
           .eq("tg_id", senderId)
           .maybeSingle();
         if (spErr) throw new Error("db_respond_greet_peer_failed");
+
+        // 同意成功后静默通知发送方（403/超时/网络异常均不影响主流程）
+        if (sendBotNotify) {
+          await sendBotNotify(
+            buildGreetNotifyPayload("greet_accepted", senderId, senderProf),
+          );
+        }
 
         const respAvatarUrls =
           senderProf && senderProf.avatar_status === "approved" && senderProf.avatar_path

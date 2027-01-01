@@ -43,6 +43,7 @@ function getHandler(): ReturnType<typeof createGatewayHandler> | null {
     storage: supabase.storage,
     verifyInitData,
     botToken,
+    fetchImpl: fetch,
   });
   cachedEnvKey = envKey;
   return cachedHandler;
