@@ -1,5 +1,517 @@
-(function(){
-  // 1. 注入缅文标准字体与防切顶样式
+(function () {
+  const LANGS = ['my', 'zh', 'en'];
+  const LABELS = { my: '🌐 မြန်မာ', zh: '🌐 中文', en: '🌐 EN' };
+
+  // 完整三语字典：所有静态与动态文案均走此字典；新译缅语均标注 // AB校对
+  const DICT = {
+    // 通用
+    'common.default_name': { zh: '灵魂旅人', en: 'Soul Traveler', my: 'ဝိညာဉ်ခရီးသည်' },
+    'common.mystery_soul': { zh: '神秘灵魂', en: 'Mystery Soul', my: 'လျှို့ဝှက်သူ' }, // AB校对
+    'common.other_user': { zh: '对方', en: 'this user', my: 'တစ်ဖက်လူ' }, // AB校对
+    'common.soul_num': { zh: '灵魂 {num}', en: 'Soul {num}', my: 'ဝိညာဉ် {num}' }, // AB校对
+    'common.save': { zh: '保存', en: 'Save', my: 'သိမ်းမယ်' },
+    'common.cancel': { zh: '取消', en: 'Cancel', my: 'မလုပ်တော့ဘူး' },
+    'common.confirm': { zh: '确定', en: 'Confirm', my: 'အိုကေ' },
+    'common.no_username_tip': {
+      zh: '你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系',
+      en: 'You have no Telegram username yet. Go to Telegram Settings → Username so matches can reach you.',
+      my: 'Telegram Username မထည့်ရသေးဘူးနော်။ Telegram Settings → Username မှာ အရင်ထည့်ထားမှ အကောင့်လဲပြီးရင် ဆက်သွယ်လို့ရမယ်' // AB校对
+    },
+
+    // 底部导航
+    'nav.planet': { zh: '星球', en: 'Planet', my: 'ဂြိုဟ်' },
+    'nav.signals': { zh: '信号', en: 'Signals', my: 'အချက်ပြ' },
+    'nav.me': { zh: '我的', en: 'Me', my: 'ပရိုဖိုင်' },
+
+    // 枚举显示层（存储值不变）
+    'enum.unset': { zh: '未设置', en: 'Not set', my: 'မရွေးရသေး' }, // AB校对
+    'enum.gender.male': { zh: '男生', en: 'Male', my: 'ယောက်ျားလေး' },
+    'enum.gender.female': { zh: '女生', en: 'Female', my: 'မိန်းကလေး' },
+    'enum.target_only.male': { zh: '只看男生', en: 'Men only', my: 'ယောက်ျားလေးပဲ' }, // AB校对
+    'enum.target_only.female': { zh: '只看女生', en: 'Women only', my: 'မိန်းကလေးပဲ' }, // AB校对
+    'enum.city.yangon': { zh: '仰光', en: 'Yangon', my: 'ရန်ကုန်' },
+    'enum.city.mandalay': { zh: '曼德勒', en: 'Mandalay', my: 'မန္တလေး' },
+    'enum.city.naypyidaw': { zh: '内比都', en: 'Naypyidaw', my: 'နေပြည်တော်' },
+    'enum.city.taunggyi': { zh: '东枝', en: 'Taunggyi', my: 'တောင်ကြီး' },
+    'enum.city.lashio': { zh: '腊戌', en: 'Lashio', my: 'လားရှိုး' }, // AB校对
+    'enum.city.mawlamyine': { zh: '毛淡棉', en: 'Mawlamyine', my: 'မော်လမြိုင်' },
+    'enum.city.bangkok': { zh: '曼谷', en: 'Bangkok', my: 'ဘန်ကောက်' }, // AB校对
+    'enum.city.singapore': { zh: '新加坡', en: 'Singapore', my: 'စင်ကာပူ' }, // AB校对
+    'enum.city.kualalumpur': { zh: '吉隆坡', en: 'Kuala Lumpur', my: 'ကွာလာလမ်ပူ' }, // AB校对
+    'enum.city.all': { zh: '全部地区', en: 'All Regions', my: 'နေရာအားလုံး' },
+    'enum.mood.insomnia': { zh: '深夜失眠中', en: 'Late Night Insomnia', my: 'ညဉ့်နက်အိပ်မပျော်' },
+    'enum.mood.coffee': { zh: '咖啡续命中', en: 'Running on Coffee', my: 'ကော်ဖီနဲ့အသက်ဆက်နေ' }, // AB校对
+    'enum.mood.headphones': { zh: '戴耳机放空', en: 'Vibing with Headphones', my: 'နားကြပ်တပ်ပြီး chill နေ' }, // AB校对
+    'enum.mood.gaming': { zh: '找人开黑', en: 'Looking to Game', my: 'ဂိမ်းအတူဆော့မယ်' }, // AB校对
+    'enum.mood.chat': { zh: '随便聊聊', en: 'Up for a Chat', my: 'အေးဆေးစကားပြောမယ်' }, // AB校对
+    'enum.mood.emo': { zh: '有点emo', en: 'Feeling a Bit Emo', my: 'နည်းနည်း emo နေ' }, // AB校对
+    'enum.mood.soulmate': { zh: '同频灵魂', en: 'Kindred Soul', my: 'Vibe တူသူ' }, // AB校对
+
+    // 星球页
+    'planet.tab_all': { zh: '全部', en: 'All', my: 'အားလုံး' },
+    'planet.loading_orbit': { zh: '正在加载灵魂轨道...', en: 'Loading soul orbit...', my: 'ပတ်လမ်းဖွင့်နေတယ်...' }, // AB校对
+    'planet.core_title': { zh: '灵魂匹配', en: 'Soul Match', my: 'Vibe ရှာမယ်' }, // AB校对
+    'planet.core_sub': { zh: '寻找同频的人', en: 'Find your vibe', my: 'စိတ်တူကိုယ်တူရှာမယ်' }, // AB校对
+    'planet.blind_title': { zh: '声音盲盒', en: 'Voice Blind Box', my: 'အသံ Blind Box' }, // AB校对
+    'planet.blind_desc': { zh: '先听声线，心动再揭晓', en: 'Hear the voice first, reveal if it clicks', my: 'အသံအရင်နားထောင်၊ ကြိုက်မှ ဖွင့်ကြည့်လေ' }, // AB校对
+    'planet.blind_go': { zh: '抽一个', en: 'Try One', my: 'ဆွဲကြည့်မယ်' }, // AB校对
+
+    // 轨道状态动态模板
+    'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'အရင်ဆုံး ကိုယ်တွေ့ချင်တဲ့သူ ရွေးထားလိုက်နော်' }, // AB校对
+    'orbit.empty_online': { zh: '暂时还没有其他声音，先录好你的声音名片吧', en: 'No other voices yet. Record your voice card first!', my: 'တခြားအသံတွေ မရှိသေးဘူး၊ ကိုယ့်အသံကတ် အရင်သွင်းထားလေ' }, // AB校对
+    'orbit.empty_box': { zh: '暂无在线声音 · 去“我的”录好声音名片吧', en: 'No voices online · Record yours in Me', my: 'အွန်လိုင်းအသံ မရှိသေးဘူး · ပရိုဖိုင်မှာ အသံကတ်သွင်းထားလေ' }, // AB校对
+    'orbit.count_voice_only': { zh: '可听 {voice} 人', en: '{voice} playable', my: 'နားထောင်လို့ရ {voice} ယောက်' }, // AB校对
+    'orbit.count_online_voice': { zh: '在线 {total} 人 · 可听 {voice} 人', en: '{total} online · {voice} playable', my: 'အွန်လိုင်း {total} ယောက် · နားထောင်လို့ရ {voice} ယောက်' }, // AB校对
+    'orbit.relaxed_status': { zh: '同城暂无，已放宽到全部地区 · {count}', en: 'None nearby, showing all regions · {count}', my: 'တစ်မြို့တည်းမရှိသေးလို့ အားလုံးပြထားတယ် · {count}' }, // AB校对
+    'orbit.city_locked_status': { zh: '已锁定「{city}」· 同城 {count}', en: 'Locked to {city} · Nearby {count}', my: '「{city}」လော့ခ်ချထားတယ် · အနီးနား {count}' }, // AB校对
+    'orbit.filter_status': { zh: '{target} · {count}', en: '{target} · {count}', my: '{target} · {count}' }, // AB校对
+
+    // 匹配与盲盒
+    'match.empty_pool': { zh: '暂时还没有其他声音，先去录好你的声音名片吧', en: 'No other voices yet. Record your voice card first!', my: 'တခြားအသံတွေ မရှိသေးဘူး၊ ကိုယ့်အသံကတ် အရင်သွင်းထားလေ' }, // AB校对
+    'match.scanning_title': { zh: '搜寻中', en: 'Searching', my: 'ရှာနေတယ်' }, // AB校对
+    'match.scanning_sub': { zh: '正在找{gender}', en: 'Finding {gender}', my: '{gender} ရှာနေတယ်' }, // AB校对
+
+    // 卡片弹窗
+    'card.blind_name': { zh: '声音盲盒 · 神秘{gender}', en: 'Voice Blind Box · Mystery {gender}', my: 'အသံ Blind Box · လျှို့ဝှက်{gender}' }, // AB校对
+    'card.blind_hint': { zh: '先点上方语音条听听 Ta 的声音，心动再揭晓', en: 'Tap the voice bar above to listen first, then reveal if it clicks', my: 'အပေါ်ကအသံကို အရင်နှိပ်နားထောင်ကြည့်၊ ကြိုက်မှ ဖွင့်ကြည့်လေ' }, // AB校对
+    'card.default_quote': { zh: '“随缘找个同频的人聊聊天。”', en: '“Just looking for a kindred soul to chat with.”', my: '“Vibe တူတဲ့သူနဲ့ အေးဆေးစကားပြောချင်လို့ပါ။”' }, // AB校对
+    'card.quote_wrap': { zh: '“{text}”', en: '“{text}”', my: '“{text}”' },
+    'card.change_voice': { zh: '换个声音', en: 'Next Voice', my: 'နောက်တစ်သံ' }, // AB校对
+    'card.reveal_soul': { zh: '揭晓灵魂', en: 'Reveal Soul', my: 'ဖွင့်ကြည့်မယ်' }, // AB校对
+    'card.next_one': { zh: '换一个', en: 'Next', my: 'နောက်တစ်ယောက်' }, // AB校对
+    'card.draw_again': { zh: '再抽一个', en: 'Try Another', my: 'ထပ်ဆွဲမယ်' }, // AB校对
+    'card.no_voice': { zh: '暂无声音', en: 'No voice', my: 'အသံမရှိသေး' }, // AB校对
+
+    // 18+ 年龄确认页
+    'age.title': { zh: '18+ 年龄确认', en: '18+ Age Confirmation', my: '18+ အသက်အတည်ပြုမယ်' }, // AB校对
+    'age.desc': { zh: '本应用仅限 18 岁以上使用', en: 'This app is for users aged 18+ only.', my: 'ဒီ App က အသက် 18 နှစ်ပြည့်ပြီးမှ သုံးလို့ရတာနော်' }, // AB校对
+    'age.confirm': { zh: '我已满 18 岁', en: 'I am 18+', my: '18 နှစ်ပြည့်ပြီးပြီ' }, // AB校对
+
+    // 性别设置页
+    'onboard.title': { zh: '进入前先设置匹配偏好', en: 'Set Your Match Preferences', my: 'မဝင်ခင် ကိုယ်တွေ့ချင်တာ အရင်ရွေးမယ်' }, // AB校对
+    'onboard.sub': { zh: '选好你的性别与想认识的对象，进入后将严格只为你推荐符合条件的人', en: 'Choose your gender and who you want to meet. We will strictly match your preference.', my: 'ကိုယ့်ကျား/မ နဲ့ တွေ့ချင်တဲ့သူ ရွေးထားနော်၊ ရွေးထားတဲ့အတိုင်းပဲ ပြပေးမယ်' }, // AB校对
+    'onboard.step1': { zh: '1. 我是', en: '1. I am', my: '၁။ ကိုယ်က' }, // AB校对
+    'onboard.step2': { zh: '2. 我想匹配', en: '2. Match me with', my: '၂။ တွေ့ချင်တာ' }, // AB校对
+    'onboard.confirm': { zh: '确认并进入 SoulSpace', en: 'Confirm & Enter SoulSpace', my: 'SoulSpace ထဲ ဝင်မယ်' }, // AB校对
+    'onboard.pick_both': { zh: '请先选择你的性别和想匹配的对象', en: 'Please select both your gender and match preference', my: 'ကိုယ့်ကျား/မ နဲ့ တွေ့ချင်တဲ့သူ နှစ်ခုလုံး အရင်ရွေးနော်' }, // AB校对
+    'onboard.saved_toast': { zh: '已设置：{gender} · {target}', en: 'Saved: {gender} · {target}', my: 'ရွေးပြီးပြီ - {gender} · {target}' }, // AB校对
+
+    // 地区选择弹窗
+    'region.title': { zh: '选择锁定地区', en: 'Choose Region', my: 'မြို့ရွေးမယ်' }, // AB校对
+    'region.gps_btn': { zh: '📍 使用当前 GPS 精准定位', en: '📍 Use Current GPS Location', my: '📍 အခု GPS တည်နေရာနဲ့ ရှာမယ်' }, // AB校对
+    'region.hot_label': { zh: '热门地区', en: 'Popular Regions', my: 'လူများတဲ့ မြို့တွေ' }, // AB校对
+    'region.custom_label': { zh: '自定义城市或区域（如：仰光·莱区）', en: 'Custom city or area (e.g. Yangon · Hlaing)', my: 'ကိုယ့်မြို့/မြို့နယ် ရိုက်ထည့်လို့ရတယ် (ဥပမာ - ရန်ကုန် · လှိုင်)' }, // AB校对
+    'region.custom_placeholder': { zh: '输入地区名称...', en: 'Enter region name...', my: 'မြို့နာမည် ရိုက်ထည့်...' }, // AB校对
+    'region.lock_btn': { zh: '锁定', en: 'Lock', my: 'လော့ခ်ချ' }, // AB校对
+    'region.gps_unsupported': { zh: '当前环境不支持 GPS，请手动选择', en: 'GPS is not supported here. Please choose manually.', my: 'ဒီမှာ GPS သုံးမရဘူး၊ ကိုယ်တိုင်ရွေးလိုက်နော်' }, // AB校对
+    'region.gps_locating': { zh: '正在获取 GPS 位置...', en: 'Getting GPS location...', my: 'GPS တည်နေရာ ရှာနေတယ်...' }, // AB校对
+    'region.gps_manual_hint': { zh: '定位成功，请直接输入你所在地区名', en: 'Located! Please enter your region name.', my: 'တည်နေရာတွေ့ပြီ၊ ကိုယ့်မြို့နာမည် တိုက်ရိုက်ရိုက်ထည့်လိုက်နော်' }, // AB校对
+    'region.gps_denied': { zh: '未获定位权限，可直接点选或输入地区', en: 'Location permission denied. Pick or type a region.', my: 'တည်နေရာခွင့်ပြုချက် မရဘူး၊ ကိုယ်တိုင်ရွေး ဒါမှမဟုတ် ရိုက်ထည့်လိုက်နော်' }, // AB校对
+    'region.input_required': { zh: '请输入地区名', en: 'Please enter a region name', my: 'မြို့နာမည် ရိုက်ထည့်ဦးနော်' }, // AB校对
+    'region.locked_toast': { zh: '已精准锁定：{city}', en: 'Region locked: {city}', my: '{city} ကို လော့ခ်ချလိုက်ပြီ' }, // AB校对
+
+    // 信号页
+    'signals.tab_received': { zh: '收到的', en: 'Received', my: 'ရထားတာ' }, // AB校对
+    'signals.tab_sent': { zh: '我发出的', en: 'Sent', my: 'ပို့ထားတာ' }, // AB校对
+    'signals.tab_exchanged': { zh: '已交换', en: 'Exchanged', my: 'လဲပြီးသား' }, // AB校对
+    'signals.online_label': { zh: '此刻在线 · 点头像听听谁还没睡', en: 'Online now · Tap an avatar to hear who is awake', my: 'အခုအွန်လိုင်းရှိသူတွေ · ဘယ်သူမအိပ်သေးလဲ ပုံနှိပ်နားထောင်ကြည့်' }, // AB校对
+    'signals.heard_title': { zh: '谁听过我的声音', en: 'Who Heard My Voice', my: 'ငါ့အသံ ဘယ်သူနားထောင်လဲ' }, // AB校对
+    'signals.heard_desc': { zh: '实时去重统计 · 点此查看记录', en: 'Unique listeners · Tap to view history', my: 'နားထောင်သွားသူစာရင်း · နှိပ်ကြည့်လိုက်' }, // AB校对
+    'signals.strip_empty': { zh: '暂时还没有在线的人，晚点再来看看', en: 'No one is online right now. Check back later!', my: 'အခုအွန်လိုင်းရှိသူ မရှိသေးဘူး၊ ခဏနေမှ ပြန်လာကြည့်နော်' }, // AB校对
+    'signals.received_title': { zh: '收到的爱心', en: 'Received Hearts', my: 'ရထားတဲ့ အသည်းတွေ' }, // AB校对
+    'signals.sent_title': { zh: '我发出的', en: 'Sent Hearts', my: 'ပို့ထားတဲ့ အသည်းတွေ' }, // AB校对
+    'signals.exchanged_title': { zh: '已交换账号', en: 'Exchanged Accounts', my: 'လဲပြီးသား အကောင့်တွေ' }, // AB校对
+    'signals.sent_you_heart': { zh: '向你发送了一颗爱心', en: 'sent you a heart', my: 'မင်းကို အသည်းပို့လိုက်တယ်' }, // AB校对
+    'signals.received_empty': { zh: '暂无收到的爱心', en: 'No hearts received yet', my: 'အသည်းရထားတာ မရှိသေးဘူးနော်' }, // AB校对
+    'signals.sent_empty': { zh: '还没有发出爱心，去星球听听声音吧', en: 'No hearts sent yet. Explore voices on Planet!', my: 'အသည်းမပို့ရသေးဘူး၊ ဂြိုဟ်မှာ အသံတွေ သွားနားထောင်ကြည့်လေ' }, // AB校对
+    'signals.exchanged_empty': { zh: '双方同意爱心后，这里会显示对方的 Telegram 账号', en: 'Telegram usernames appear here once both accept.', my: 'နှစ်ဖက်လုံး လက်ခံပြီးရင် Telegram အကောင့် ဒီမှာပေါ်မယ်နော်' }, // AB校对
+    'signals.scam_tip': { zh: '提醒：不要转账，不要轻信陌生人资金往来', en: 'Safety tip: Never send money or trust financial requests from strangers.', my: 'သတိထားနော် - ငွေမလွှဲနဲ့၊ သူစိမ်းနဲ့ ငွေကိစ္စ လုံးဝမယုံနဲ့' }, // AB校对
+
+    // 爱心与交换动作
+    'greet.send_heart': { zh: '发送爱心', en: 'Send Heart', my: 'အသည်းပို့မယ်' }, // AB校对
+    'greet.sent': { zh: '已发送爱心', en: 'Heart Sent', my: 'အသည်းပို့ပြီး' }, // AB校对
+    'greet.accept_heart': { zh: '同意爱心', en: 'Accept Heart', my: 'အသည်းလက်ခံမယ်' }, // AB校对
+    'greet.exchanged': { zh: '已交换', en: 'Exchanged', my: 'လဲပြီးပြီ' }, // AB校对
+    'greet.accept': { zh: '同意', en: 'Accept', my: 'လက်ခံမယ်' }, // AB校对
+    'greet.reject': { zh: '拒绝', en: 'Decline', my: 'ငြင်းမယ်' }, // AB校对
+    'greet.pending': { zh: '等待回应', en: 'Pending', my: 'စောင့်နေတယ်' }, // AB校对
+    'greet.declined': { zh: '暂未同意', en: 'Declined', my: 'လက်မခံသေး' }, // AB校对
+    'greet.chat_tg': { zh: '去 Telegram 聊', en: 'Chat on Telegram', my: 'Telegram မှာပြောမယ်' }, // AB校对
+    'greet.no_username': { zh: '暂无用户名', en: 'No username', my: 'Username မရှိ' }, // AB校对
+    'greet.peer_no_username': { zh: '对方暂未设置 Telegram 用户名', en: 'This user has not set a Telegram username yet', my: 'တစ်ဖက်လူက Telegram Username မထည့်ရသေးဘူး' }, // AB校对
+    'greet.sent_toast': { zh: '已发送爱心，等待对方同意', en: 'Heart sent! Waiting for response', my: 'အသည်းပို့လိုက်ပြီ၊ တစ်ဖက်က လက်ခံတာ စောင့်လိုက်နော်' }, // AB校对
+    'greet.new_received_toast': { zh: '收到一颗新的爱心 ❤️', en: 'You received a new heart ❤️', my: 'အသည်းအသစ်တစ်ခု ရထားတယ် ❤️' }, // AB校对
+    'greet.new_exchanged_toast': { zh: '对方同意了你的爱心，已交换账号 🎉', en: 'Your heart was accepted! Accounts exchanged 🎉', my: 'တစ်ဖက်က လက်ခံလိုက်ပြီ၊ အကောင့်လဲပြီးပြီ 🎉' }, // AB校对
+    'greet.accepted_toast': { zh: '已同意并交换账号', en: 'Accepted! Accounts exchanged', my: 'လက်ခံပြီး အကောင့်လဲလိုက်ပြီ' }, // AB校对
+    'greet.accepted_no_username_toast': { zh: '已同意爱心，对方暂未设置 Telegram 用户名', en: 'Accepted, but this user has no Telegram username set', my: 'လက်ခံလိုက်ပြီ၊ ဒါပေမဲ့ တစ်ဖက်မှာ Username မရှိသေးဘူး' }, // AB校对
+    'greet.declined_toast': { zh: '已拒绝该爱心', en: 'Heart declined', my: 'အသည်းကို ငြင်းလိုက်ပြီ' }, // AB校对
+
+    // 听众记录弹窗
+    'heard.title': { zh: '被听声音（{count} 人）', en: 'Heard By ({count})', my: 'နားထောင်သွားသူ ({count} ယောက်)' }, // AB校对
+    'heard.row_desc': { zh: '听过你的声音名片（已去重）', en: 'Listened to your voice card', my: 'မင်းအသံကတ်ကို နားထောင်သွားတယ်' }, // AB校对
+    'heard.empty': { zh: '还没有人听过你的声音，录好声音名片后会有人来听', en: 'No one has heard your voice yet. Record a voice card to get started!', my: 'ဘယ်သူမှ မနားထောင်သေးဘူး၊ အသံကတ်သွင်းထားရင် လာနားထောင်ကြမယ်လေ' }, // AB校对
+
+    // 我的页
+    'me.stat_heard': { zh: '被听声音', en: 'Heard', my: 'နားထောင်သူ' }, // AB校对
+    'me.stat_hearts': { zh: '收到爱心', en: 'Hearts', my: 'ရတဲ့အသည်း' }, // AB校对
+    'me.stat_exchanged': { zh: '已交换', en: 'Exchanged', my: 'လဲပြီးသား' }, // AB校对
+    'me.bot_start_tip': { zh: '先给机器人 @love_match_2026_bot 发个 /start，才能收到爱心提醒', en: 'Send /start to @love_match_2026_bot first to receive heart alerts', my: 'အသည်းဝင်ရင် သိရအောင် @love_match_2026_bot ကို /start အရင်ပို့ထားနော်' }, // AB校对
+    'me.voice_card_title': { zh: '我的声音名片', en: 'My Voice Card', my: 'ငါ့အသံကတ်' }, // AB校对
+    'me.recording': { zh: '正在录音', en: 'Recording', my: 'အသံသွင်းနေတယ်' }, // AB校对
+    'me.rec_start': { zh: '录制一段', en: 'Record', my: 'အသံသွင်းမယ်' },
+    'me.rec_rerecord': { zh: '重新录制', en: 'Re-record', my: 'ပြန်သွင်းမယ်' },
+    'me.rec_stop': { zh: '停止录制', en: 'Stop', my: 'ရပ်မယ်' },
+    'me.not_recorded': { zh: '未录制', en: 'Not recorded', my: 'မသွင်းရသေး' },
+    'me.edit_profile': { zh: '编辑档案', en: 'Edit Profile', my: 'ပရိုဖိုင်ပြင်မယ်' },
+
+    // 每日录音小题目
+    'daily.prefix': { zh: '今日录音小题目：{prompt}', en: "Today's prompt: {prompt}", my: 'ဒီနေ့ အသံသွင်းခေါင်းစဉ် - {prompt}' }, // AB校对
+    'daily.q0': { zh: '用一句话介绍你的城市', en: 'Describe your city in one sentence', my: 'ကိုယ့်မြို့အကြောင်း တစ်ကြောင်းတည်းနဲ့ ပြောပြပါဦး' }, // AB校对
+    'daily.q1': { zh: '今天最开心的一件小事', en: 'One small happy moment from today', my: 'ဒီနေ့ အပျော်ဆုံးကိစ္စလေးတစ်ခု' }, // AB校对
+    'daily.q2': { zh: '你家乡最好吃的是什么', en: 'What is the best food in your hometown?', my: 'ကိုယ့်ဇာတိမှာ ဘာအစားအစာ အကောင်းဆုံးလဲ' }, // AB校对
+    'daily.q3': { zh: '最近单曲循环的一首歌', en: 'A song you have on repeat lately', my: 'အခုတလော ထပ်ခါထပ်ခါ နားထောင်နေတဲ့ သီချင်း' }, // AB校对
+    'daily.q4': { zh: '深夜睡不着时你都在干嘛', en: 'What do you do when you cannot sleep?', my: 'ညဘက် အိပ်မပျော်ရင် ဘာလုပ်လေ့ရှိလဲ' }, // AB校对
+    'daily.q5': { zh: '如果明天放假，你最想去哪', en: 'If tomorrow were a holiday, where would you go?', my: 'မနက်ဖြန် အားလပ်ရက်ဆို ဘယ်သွားချင်လဲ' }, // AB校对
+    'daily.q6': { zh: '说一句你现在最想听的话', en: 'Say something you want to hear right now', my: 'အခု အကြားချင်ဆုံး စကားတစ်ခွန်း ပြောကြည့်လေ' }, // AB校对
+
+    // 状态弹窗
+    'mood.title': { zh: '此刻状态', en: 'Current Mood', my: 'အခု Mood' }, // AB校对
+    'mood.changed_toast': { zh: '状态已切换', en: 'Mood updated', my: 'Mood ပြောင်းလိုက်ပြီ' }, // AB校对
+
+    // 编辑档案与头像
+    'avatar.photo_label': { zh: '照片头像', en: 'Photo Avatar', my: 'ဓာတ်ပုံ ပရိုဖိုင်' }, // AB校对
+    'avatar.emoji_label': { zh: '虚拟头像', en: 'Emoji Avatar', my: 'Emoji ပရိုဖိုင်' }, // AB校对
+    'avatar.upload_btn': { zh: '上传照片', en: 'Upload Photo', my: 'ပုံတင်မယ်' }, // AB校对
+    'avatar.use_emoji_btn': { zh: '使用虚拟头像', en: 'Use Emoji', my: 'Emoji ပဲသုံးမယ်' }, // AB校对
+    'avatar.format_hint': { zh: '支持 JPG/PNG/WebP，原图不超过 2MB', en: 'JPG/PNG/WebP supported, max 2MB', my: 'JPG/PNG/WebP ရတယ်၊ 2MB အောက်ဖြစ်ရမယ်နော်' }, // AB校对
+    'avatar.uploading': { zh: '正在上传头像...', en: 'Uploading avatar...', my: 'ပရိုဖိုင်ပုံ တင်နေတယ်...' }, // AB校对
+    'avatar.uploaded_toast': { zh: '头像已上传，审核通过后他人可见', en: 'Avatar uploaded! Visible to others after review', my: 'ပုံတင်ပြီးပြီ၊ စစ်ပြီးရင် တခြားသူတွေ မြင်ရမယ်နော်' }, // AB校对
+    'avatar.status_pending': { zh: '头像审核中，通过后他人可见', en: 'Avatar under review, visible once approved', my: 'ပုံစစ်နေတုန်း၊ အောင်ပြီးမှ တခြားသူတွေ မြင်ရမယ်' }, // AB校对
+    'avatar.status_rejected': { zh: '头像未通过审核，请重新上传', en: 'Avatar not approved, please upload another', my: 'ပုံအတည်မပြုဘူး၊ တခြားပုံ ပြန်တင်ပေးနော်' }, // AB校对
+    'avatar.status_approved': { zh: '自定义头像已通过审核', en: 'Custom avatar approved', my: 'ပရိုဖိုင်ပုံ အတည်ပြုပြီးပြီ' }, // AB校对
+    'avatar.removed_hint': { zh: '已移除照片，将使用虚拟头像', en: 'Photo removed, using emoji avatar', my: 'ဓာတ်ပုံဖယ်လိုက်ပြီ၊ Emoji ပဲ သုံးမယ်နော်' }, // AB校对
+    'avatar.err_too_large': { zh: '图片不能超过 2MB，请重新选择', en: 'Image must be under 2MB', my: 'ပုံက 2MB ထက်ကြီးနေတယ်၊ ပြန်ရွေးပေးနော်' }, // AB校对
+    'avatar.err_not_image': { zh: '请选择图片文件', en: 'Please select an image file', my: 'ဓာတ်ပုံဖိုင်ပဲ ရွေးပေးနော်' }, // AB校对
+    'avatar.err_process': { zh: '图片处理失败，请换一张重试', en: 'Failed to process image, please try another', my: 'ပုံလုပ်မရဘူး၊ တခြားပုံနဲ့ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'avatar.upload_failed': { zh: '头像上传失败，请稍后重试', en: 'Avatar upload failed, please try again', my: 'ပုံတင်မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'avatar.preview_only': { zh: '头像已预览（请在 Telegram 中打开以上传）', en: 'Avatar previewed (open in Telegram to upload)', my: 'ပုံကြိုကြည့်ပြီးပြီ (တင်ချင်ရင် Telegram ထဲကနေ ဖွင့်နော်)' }, // AB校对
+    'edit.gender_label': { zh: '我的性别（正式版注册后可设为锁定）', en: 'My Gender', my: 'ကိုယ့်ကျား/မ' }, // AB校对
+    'edit.target_label': { zh: '我想匹配', en: 'Match me with', my: 'တွေ့ချင်တဲ့သူ' }, // AB校对
+    'edit.name_label': { zh: '昵称', en: 'Nickname', my: 'နာမည်' }, // AB校对
+    'edit.city_label': { zh: '所在地区', en: 'Region', my: 'နေတဲ့မြို့' }, // AB校对
+    'edit.bio_label': { zh: '一句话简介', en: 'Short Bio', my: 'Bio တိုတိုလေး' }, // AB校对
+    'edit.bio_placeholder': { zh: '选填，写一句介绍自己', en: 'Optional: write a short line about yourself', my: 'ထည့်ချင်ထည့်လို့ရတယ် - ကိုယ့်အကြောင်း တစ်ကြောင်းရေးထားလေ' }, // AB校对
+    'edit.saved_toast': { zh: '档案已更新', en: 'Profile updated', my: 'ပရိုဖိုင် ပြင်ပြီးပြီ' }, // AB校对
+
+    // 举报与拉黑弹窗
+    'report.btn': { zh: '举报', en: 'Report', my: 'တိုင်မယ်' },
+    'report.title': { zh: '举报或拉黑 {name}', en: 'Report or Block {name}', my: '{name} ကို တိုင်မလား Block မလား' }, // AB校对
+    'report.note': { zh: '举报后将自动拉黑对方，对方不会知道', en: 'Reporting will also block this user silently.', my: 'တိုင်လိုက်ရင် Auto Block သွားမယ်၊ တစ်ဖက်လူ မသိဘူးနော်' }, // AB校对
+    'report.r0': { zh: '广告引流 / 留联系方式', en: 'Spam / External contact', my: 'ကြော်ငြာ / ပြင်ပအကောင့်ခေါ်တာ' }, // AB校对
+    'report.r1': { zh: '色情低俗或违规语音', en: 'Inappropriate or explicit voice', my: 'မသင့်တော်တဲ့ / ညစ်ညမ်းအသံ' }, // AB校对
+    'report.r2': { zh: '诈骗或骚扰行为', en: 'Scam or harassment', my: 'လိမ်လည်တာ / နှောင့်ယှက်တာ' }, // AB校对
+    'report.r3': { zh: '不感兴趣（不再推荐）', en: 'Not interested (hide)', my: 'စိတ်မဝင်စားဘူး (ထပ်မပြနဲ့)' }, // AB校对
+    'report.muted_toast': { zh: '已屏蔽，不再向你推荐', en: 'Hidden. You will not see this user again.', my: 'ဖျောက်လိုက်ပြီ၊ ထပ်မပြတော့ဘူးနော်' }, // AB校对
+    'report.done_toast': { zh: '已提交举报并自动屏蔽对方', en: 'Report submitted and user blocked', my: 'တိုင်ပြီး Auto Block လိုက်ပြီ' }, // AB校对
+    'block.btn': { zh: '拉黑', en: 'Block', my: 'Block' }, // AB校对
+    'block.direct_btn': { zh: '直接拉黑', en: 'Block Directly', my: 'တိုက်ရိုက် Block မယ်' }, // AB校对
+    'block.confirm_title': { zh: '确认拉黑 {name}？', en: 'Block {name}?', my: '{name} ကို Block မှာ သေချာလား?' }, // AB校对
+    'block.confirm_note': { zh: '拉黑后将不再向你推荐对方，互动记录也会移除，对方不会知道。', en: 'You will no longer see each other and past interactions will be removed silently.', my: 'Block လိုက်ရင် ထပ်မတွေ့တော့ဘဲ မှတ်တမ်းတွေပါ ဖျက်သွားမယ်။ တစ်ဖက်လူ မသိဘူးနော်။' }, // AB校对
+    'block.confirm_btn': { zh: '确认拉黑', en: 'Confirm Block', my: 'Block မယ်' }, // AB校对
+    'block.done_toast': { zh: '已拉黑，对方不会知道', en: 'Blocked silently', my: 'Block လိုက်ပြီ၊ တစ်ဖက်လူ မသိဘူး' }, // AB校对
+
+    // 语音与录音提示
+    'voice.no_voice': { zh: '对方还没录好声音名片', en: 'No voice card available yet', my: 'တစ်ဖက်က အသံကတ် မသွင်းရသေးဘူးနော်' }, // AB校对
+    'voice.play_failed': { zh: '这段声音暂时播放不了', en: 'Unable to play this voice right now', my: 'ဒီအသံ ဖွင့်လို့မရဘူးဖြစ်နေတယ်' }, // AB校对
+    'voice.rec_unsupported_env': { zh: '当前环境暂不支持录音，请换浏览器或在 Telegram 里打开', en: 'Recording is not supported here. Please open in Telegram.', my: 'ဒီမှာ အသံသွင်းမရဘူး၊ Telegram ထဲကနေ ဖွင့်ပေးနော်' }, // AB校对
+    'voice.rec_unsupported': { zh: '当前环境暂不支持录音', en: 'Recording is not supported in this browser', my: 'ဒီ Browser မှာ အသံသွင်းမရဘူး' }, // AB校对
+    'voice.rec_done': { zh: '录制完成，点击语音条试听', en: 'Recorded! Tap the bar to preview', my: 'သွင်းပြီးပြီ၊ နှိပ်ပြီး ပြန်နားထောင်ကြည့်လေ' }, // AB校对
+    'voice.mic_denied': { zh: '请允许麦克风权限后再录制', en: 'Please allow microphone access', my: 'Mic ခွင့်ပြုချက် အရင်ပေးဦးနော်' },
+    'voice.uploading': { zh: '正在上传声音到云端...', en: 'Uploading voice...', my: 'အသံတင်နေတယ်...' },
+    'voice.upload_failed_local': { zh: '本地已录制，云端上传失败', en: 'Recorded locally, but cloud upload failed', my: 'ဖုန်းထဲတော့ သွင်းပြီးပြီ၊ Cloud တင်မရဘူးဖြစ်နေတယ်' }, // AB校对
+    'voice.synced': { zh: '声音名片已同步云端', en: 'Voice synced to cloud', my: 'အသံကတ် သိမ်းပြီးပြီ' },
+    'voice.someone_heard': { zh: '有人刚刚听了你的声音名片', en: 'Someone just heard your voice', my: 'တစ်ယောက်ယောက်က မင်းအသံ နားထောင်သွားတယ်' },
+
+    // 内容安全拦截提示（guard.js）
+    'guard.link': { zh: '暂不支持发送链接', en: 'Links are not allowed', my: 'လင့်ခ်တွေ ပို့လို့မရဘူးနော်' }, // AB校对
+    'guard.contact': { zh: '请勿发送外部联系方式', en: 'External contacts are not allowed', my: 'ပြင်ပဆက်သွယ်ရန်တွေ မထည့်နဲ့နော်' }, // AB校对
+    'guard.phone': { zh: '请勿发送手机号或长数字', en: 'Phone numbers are not allowed', my: 'ဖုန်းနံပါတ်တွေ ပို့လို့မရဘူးနော်' }, // AB校对
+    'guard.banned': { zh: '消息包含违规词，无法发送', en: 'Restricted content detected', my: 'မသင့်တော်တဲ့ စကားလုံးပါနေလို့ ပို့မရဘူးနော်' }, // AB校对
+
+    // Telegram 环境与错误横幅/网关错误（db.js）
+    'tg.open_in_tg': { zh: '请在 Telegram 里打开 SoulSpace 才能使用完整功能', en: 'Please open SoulSpace in Telegram for full features', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ SoulSpace ဖွင့်ပေးနော်' }, // AB校对
+    'tg.open_in_tg_banner': { zh: '请在 Telegram 里打开 SoulSpace 才能使用完整功能（{code}）', en: 'Please open SoulSpace in Telegram for full features ({code})', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ SoulSpace ဖွင့်ပေးနော် ({code})' }, // AB校对
+    'err.with_code': { zh: '{msg}（{code}）', en: '{msg} ({code})', my: '{msg} ({code})' },
+    'err.auth_failed_banner': { zh: '登录验证失败，请关闭后重新打开（{code}）', en: 'Authentication failed. Please close and reopen ({code})', my: 'Login မအောင်ဘူး၊ ပိတ်ပြီး ပြန်ဖွင့်ကြည့်နော် ({code})' }, // AB校对
+    'err.guard_link': { zh: '暂不支持发送链接，消息已被拦截', en: 'Links are not allowed. Message blocked.', my: 'လင့်ခ်တွေ ပို့မရလို့ တားထားတယ်နော်' }, // AB校对
+    'err.guard_contact': { zh: '请勿发送外部联系方式，消息已被拦截', en: 'External contacts are not allowed. Message blocked.', my: 'ပြင်ပဆက်သွယ်ရန်တွေ မထည့်နဲ့နော်၊ တားထားတယ်' }, // AB校对
+    'err.guard_phone': { zh: '请勿发送手机号或长数字，消息已被拦截', en: 'Phone numbers are not allowed. Message blocked.', my: 'ဖုန်းနံပါတ်တွေ ပို့မရလို့ တားထားတယ်နော်' }, // AB校对
+    'err.guard_banned': { zh: '消息包含违规词，无法发送', en: 'Restricted content detected', my: 'မသင့်တော်တဲ့ စကားလုံးပါနေလို့ ပို့မရဘူးနော်' }, // AB校对
+    'err.content_blocked': { zh: '消息包含不允许发送的内容，已被拦截', en: 'Message contains restricted content and was blocked', my: 'ခွင့်မပြုတဲ့ စာသားပါနေလို့ တားထားတယ်နော်' }, // AB校对
+    'err.action_get_me': { zh: '获取个人档案失败，请稍后重试', en: 'Failed to load profile. Please try again.', my: 'ပရိုဖိုင်ဖွင့်မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_save_profile': { zh: '档案同步失败，请稍后重试', en: 'Failed to sync profile. Please try again.', my: 'ပရိုဖိုင်သိမ်းမရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_set_language': { zh: '语言偏好同步失败', en: 'Failed to sync language preference', my: 'ဘာသာစကား သိမ်းမရဘူး' }, // AB校对
+    'err.action_get_pool': { zh: '加载匹配池失败，请稍后重试', en: 'Failed to load matches. Please try again.', my: 'လူစာရင်းဖွင့်မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_send_greet': { zh: '爱心发送失败，请稍后重试', en: 'Failed to send heart. Please try again.', my: 'အသည်းပို့မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_list_greets': { zh: '爱心列表加载失败', en: 'Failed to load hearts', my: 'အသည်းစာရင်း ဖွင့်မရဘူး' }, // AB校对
+    'err.action_respond_greet': { zh: '操作失败，请稍后重试', en: 'Action failed. Please try again.', my: 'လုပ်မရဘူးဖြစ်နေတယ်၊ ခဏနေမှ ထပ်စမ်းနော်' }, // AB校对
+    'err.action_record_listen': { zh: '收听记录同步失败', en: 'Failed to sync listen record', my: 'နားထောင်မှတ်တမ်း သိမ်းမရဘူး' }, // AB校对
+    'err.action_get_listens': { zh: '听众记录加载失败', en: 'Failed to load listeners', my: 'နားထောင်သူစာရင်း ဖွင့်မရဘူး' }, // AB校对
+    'err.action_report': { zh: '举报提交失败，请稍后重试', en: 'Failed to submit report. Please try again.', my: 'တိုင်မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_block': { zh: '拉黑同步失败，请稍后重试', en: 'Failed to sync block. Please try again.', my: 'Block မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_unblock': { zh: '取消拉黑失败，请稍后重试', en: 'Failed to unblock. Please try again.', my: 'Unblock မရဘူး၊ ခဏနေမှ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_get_blocks': { zh: '拉黑名单加载失败', en: 'Failed to load block list', my: 'Block စာရင်း ဖွင့်မရဘူး' }, // AB校对
+    'err.action_create_voice_upload': { zh: '获取语音上传链接失败，请稍后重试', en: 'Failed to get voice upload link. Please try again.', my: 'အသံတင်ဖို့ လင့်ခ်မရဘူး၊ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_create_avatar_upload': { zh: '获取头像上传链接失败，请稍后重试', en: 'Failed to get avatar upload link. Please try again.', my: 'ပုံတင်ဖို့ လင့်ခ်မရဘူး၊ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.action_sign_voices': { zh: '语音播放链接获取失败', en: 'Failed to load voice audio link', my: 'အသံဖွင့်ဖို့ လင့်ခ်မရဘူး' }, // AB校对
+    'err.request_failed': { zh: '请求失败，请稍后重试', en: 'Request failed. Please try again.', my: 'အဆင်မပြေဘူးဖြစ်နေတယ်၊ ထပ်စမ်းကြည့်နော်' }, // AB校对
+    'err.code_unauthorized': { zh: '登录验证失败，请关闭后重新打开', en: 'Authentication failed. Please close and reopen.', my: 'Login မအောင်ဘူး၊ ပိတ်ပြီး ပြန်ဖွင့်ကြည့်နော်' }, // AB校对
+    'err.code_rate_limited': { zh: '操作太频繁，请稍后再试', en: 'Too many requests. Please slow down.', my: 'ခဏခဏနှိပ်တာ များနေတယ်၊ ခဏစောင့်ပြီး ထပ်စမ်းနော်' }, // AB校对
+    'err.code_account_banned': { zh: '账号已被限制使用', en: 'This account has been restricted', my: 'ဒီအကောင့်ကို ကန့်သတ်ထားတယ်' }, // AB校对
+    'err.code_profile_required': { zh: '请先完成个人资料设置', en: 'Please complete your profile first', my: 'ပရိုဖိုင် အရင်ဖြည့်ပေးဦးနော်' }, // AB校对
+    'err.code_blocked': { zh: '无法与对方互动', en: 'Unable to interact with this user', my: 'ဒီသူနဲ့ ဆက်သွယ်လို့မရဘူး' }, // AB校对
+    'err.code_target_unavailable': { zh: '对方当前不可用或已离开', en: 'This user is currently unavailable', my: 'ဒီသူ အခုမရှိတော့ဘူး' }, // AB校对
+    'err.code_invalid_audio_type': { zh: '不支持的音频格式，请重新录制', en: 'Unsupported audio format. Please re-record.', my: 'ဒီအသံဖိုင်ပုံစံ မရဘူး၊ ပြန်သွင်းပေးနော်' }, // AB校对
+    'err.code_invalid_voice_path': { zh: '语音文件路径无效，请重新录制', en: 'Invalid voice path. Please re-record.', my: 'အသံဖိုင်လမ်းကြောင်း မမှန်ဘူး၊ ပြန်သွင်းပေးနော်' }, // AB校对
+    'err.code_invalid_image_type': { zh: '不支持的图片格式，请重新选择', en: 'Unsupported image format', my: 'ဒီပုံဖိုင်ပုံစံ မရဘူး၊ တခြားပုံရွေးနော်' }, // AB校对
+    'err.code_invalid_avatar_path': { zh: '头像路径无效，请重新上传', en: 'Invalid avatar path, please re-upload', my: 'ပုံလမ်းကြောင်း မမှန်ဘူး၊ ပြန်တင်ပေးနော်' }, // AB校对
+    'err.code_invalid_content': { zh: '消息内容长度不合法', en: 'Invalid message length', my: 'စာအရှည် မမှန်ဘူးနော်' }, // AB校对
+    'err.code_invalid_name': { zh: '昵称长度不合法（1~32字）', en: 'Nickname must be 1–32 characters', my: 'နာမည်က စာလုံး ၁ ကနေ ၃၂ လုံးအတွင်း ဖြစ်ရမယ်နော်' }, // AB校对
+    'err.code_invalid_city': { zh: '地区名称不合法', en: 'Invalid region name', my: 'မြို့နာမည် မမှန်ဘူးနော်' }, // AB校对
+    'err.code_invalid_bio': { zh: '简介过长（最多200字）', en: 'Bio is too long (max 200 chars)', my: 'Bio ရှည်လွန်းနေတယ် (အများဆုံး ၂၀၀ လုံးပဲနော်)' }, // AB校对
+    'err.code_invalid_tags': { zh: '兴趣标签格式有误（最多4个）', en: 'Invalid tags format (max 4)', my: 'Tag ပုံစံမမှန်ဘူး (အများဆုံး ၄ ခုပဲနော်)' }, // AB校对
+    'err.code_invalid_language': { zh: '不支持的语言设置', en: 'Unsupported language', my: 'ဒီဘာသာစကား မရဘူးနော်' }, // AB校对
+    'err.code_invalid_reason': { zh: '举报原因无效', en: 'Invalid report reason', my: 'တိုင်တဲ့အကြောင်းရင်း မမှန်ဘူး' }, // AB校对
+    'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（10次），明天再来吧', en: 'Daily heart limit reached (10/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်းပို့ခွင့် ၁၀ ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' }, // AB校对
+    'err.code_already_greeted': { zh: '你已经向对方发送过爱心啦', en: 'You already sent a heart to this person', my: 'ဒီသူကို အသည်းပို့ပြီးသားလေ' }, // AB校对
+    'err.code_greet_not_found': { zh: '该爱心记录不存在', en: 'Heart record not found', my: 'အသည်းမှတ်တမ်း မတွေ့ဘူး' }, // AB校对
+    'err.code_greet_already_responded': { zh: '这条爱心已经处理过了', en: 'This heart was already handled', my: 'ဒီအသည်းကို လုပ်ပြီးသားလေ' }, // AB校对
+    'err.code_forbidden': { zh: '无权执行该操作', en: 'Permission denied', my: 'ဒီလိုလုပ်ခွင့် မရှိဘူးနော်' }, // AB校对
+    'err.listen_poll_paused': { zh: '网络连接不稳定，听众刷新暂时中断', en: 'Network unstable, listener refresh paused', my: 'လိုင်းမကောင်းလို့ နားထောင်သူစာရင်း ခဏရပ်နေတယ်' }, // AB校对
+    'err.greet_poll_paused': { zh: '网络连接不稳定，爱心刷新暂时中断', en: 'Network unstable, heart refresh paused', my: 'လိုင်းမကောင်းလို့ အသည်းစာရင်း ခဏရပ်နေတယ်' } // AB校对
+  };
+
+  // 枚举值映射（存储值 -> 字典 key）
+  const ENUM_MAPS = {
+    gender: {
+      '男生': 'enum.gender.male',
+      '女生': 'enum.gender.female'
+    },
+    target_only: {
+      '男生': 'enum.target_only.male',
+      '女生': 'enum.target_only.female'
+    },
+    city: {
+      '仰光': 'enum.city.yangon',
+      '曼德勒': 'enum.city.mandalay',
+      '内比都': 'enum.city.naypyidaw',
+      '东枝': 'enum.city.taunggyi',
+      '腊戌': 'enum.city.lashio',
+      '毛淡棉': 'enum.city.mawlamyine',
+      '曼谷': 'enum.city.bangkok',
+      '新加坡': 'enum.city.singapore',
+      '吉隆坡': 'enum.city.kualalumpur',
+      '全部地区': 'enum.city.all'
+    },
+    mood: {
+      '深夜失眠中': 'enum.mood.insomnia',
+      '咖啡续命中': 'enum.mood.coffee',
+      '戴耳机放空': 'enum.mood.headphones',
+      '找人开黑': 'enum.mood.gaming',
+      '随便聊聊': 'enum.mood.chat',
+      '有点emo': 'enum.mood.emo',
+      '同频灵魂': 'enum.mood.soulmate'
+    }
+  };
+
+  // 反向城市名表（显示名 -> 规范存储值，用于编辑档案/自定义地区输入回存）
+  const CITY_REVERSE = Object.create(null);
+  Object.keys(ENUM_MAPS.city).forEach(canonical => {
+    const key = ENUM_MAPS.city[canonical];
+    const entry = DICT[key];
+    CITY_REVERSE[canonical.toLowerCase()] = canonical;
+    if (entry) {
+      LANGS.forEach(l => {
+        if (entry[l]) CITY_REVERSE[String(entry[l]).trim().toLowerCase()] = canonical;
+      });
+    }
+  });
+
+  function interpolate(str, params) {
+    if (!params) return str;
+    return String(str).replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m));
+  }
+
+  function detectInitialLang() {
+    try {
+      const saved = String(localStorage.getItem('ss_lang') || '').trim().toLowerCase();
+      if (LANGS.includes(saved)) return saved;
+    } catch (e) {}
+    try {
+      const tg = typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp;
+      const lc = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code;
+      if (typeof lc === 'string' && lc.trim()) {
+        const norm = lc.trim().toLowerCase();
+        if (norm === 'my' || norm.startsWith('my-') || norm.startsWith('my_')) return 'my';
+        if (norm === 'zh' || norm.startsWith('zh-') || norm.startsWith('zh_')) return 'zh';
+        return 'en';
+      }
+    } catch (e) {}
+    return 'my';
+  }
+
+  let curLang = detectInitialLang();
+
+  function translateKey(key, params, langOverride) {
+    const lang = langOverride || curLang;
+    const entry = DICT[key];
+    if (!entry) return key;
+    const raw = entry[lang] != null ? entry[lang] : (entry.en != null ? entry.en : entry.zh);
+    return interpolate(raw, params);
+  }
+
+  function translateEnum(type, value, langOverride) {
+    const lang = langOverride || curLang;
+    const val = value == null ? '' : String(value).trim();
+    if (type === 'name') {
+      if (!val || val === '灵魂旅人') return translateKey('common.default_name', null, lang);
+      if (val === '神秘灵魂') return translateKey('common.mystery_soul', null, lang);
+      if (val === '对方') return translateKey('common.other_user', null, lang);
+      const m = val.match(/^灵魂\s*(\d+)$/);
+      if (m) return translateKey('common.soul_num', { num: m[1] }, lang);
+      return val;
+    }
+    const map = ENUM_MAPS[type];
+    if (map && map[val]) {
+      return translateKey(map[val], null, lang);
+    }
+    if (type === 'target_only' && !val) {
+      return translateKey('enum.unset', null, lang);
+    }
+    return val;
+  }
+
+  function normalizeCity(input) {
+    const s = String(input || '').trim();
+    if (!s) return '';
+    return CITY_REVERSE[s.toLowerCase()] || s;
+  }
+
+  function auditDict() {
+    const issues = [];
+    const phRe = /\{(\w+)\}/g;
+    const getPhs = s => {
+      const set = new Set();
+      let m;
+      phRe.lastIndex = 0;
+      while ((m = phRe.exec(String(s || ''))) !== null) set.add(m[1]);
+      return [...set].sort().join(',');
+    };
+    Object.keys(DICT).forEach(key => {
+      const e = DICT[key];
+      if (!e || typeof e !== 'object') {
+        issues.push({ key, issue: 'invalid_entry' });
+        return;
+      }
+      LANGS.forEach(l => {
+        if (typeof e[l] !== 'string' || !e[l].trim()) {
+          issues.push({ key, lang: l, issue: 'missing_translation' });
+        }
+      });
+      const basePh = getPhs(e.zh);
+      ['en', 'my'].forEach(l => {
+        if (getPhs(e[l]) !== basePh) {
+          issues.push({ key, lang: l, issue: 'placeholder_mismatch', expected: basePh, actual: getPhs(e[l]) });
+        }
+      });
+    });
+    return issues;
+  }
+
+  // Node CLI 完整性审计模式：node lang.js --audit
+  if (typeof window === 'undefined') {
+    if (typeof module !== 'undefined' && module.exports) {
+      module.exports = { DICT, ENUM_MAPS, LANGS, translateKey, translateEnum, normalizeCity, auditDict };
+    }
+    if (typeof require === 'function' && require.main === module) {
+      const fs = require('fs');
+      const path = require('path');
+      const dir = __dirname;
+      const dictIssues = auditDict();
+      const missingKeys = [];
+      const residuals = [];
+
+      const htmlFiles = ['index.html', 'start.html'];
+      const jsFiles = ['guard.js', 'app1.js', 'app2.js', 'app3.js', 'db.js'];
+
+      htmlFiles.forEach(f => {
+        const p = path.join(dir, f);
+        if (!fs.existsSync(p)) return;
+        const src = fs.readFileSync(p, 'utf8');
+        let m;
+        const keyRe = /data-i18n(?:-placeholder)?="([^"]+)"/g;
+        while ((m = keyRe.exec(src)) !== null) {
+          if (!DICT[m[1]]) missingKeys.push({ file: f, key: m[1] });
+        }
+        // 检查无 data-i18n 的文本节点中是否残留中文
+        const noScript = src.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+        const tagTextRe = /<([a-z0-9]+)([^>]*)>([^<]*[\u4e00-\u9fff][^<]*)<\/\1>/gi;
+        while ((m = tagTextRe.exec(noScript)) !== null) {
+          const attrs = m[2] || '';
+          const txt = m[3].trim();
+          if (!txt) continue;
+          if (!/data-i18n=/.test(attrs) && !/id="(?:headerMood|regionLabel|meName)"/.test(attrs)) {
+            residuals.push({ file: f, text: txt });
+          }
+        }
+      });
+
+      const CANONICAL_STORED = new Set([
+        ...Object.keys(ENUM_MAPS.gender),
+        ...Object.keys(ENUM_MAPS.city),
+        ...Object.keys(ENUM_MAPS.mood),
+        '灵魂旅人', '神秘灵魂', '对方',
+        '广告引流', '色情低俗', '诈骗骚扰', '不感兴趣', '其他'
+      ]);
+
+      jsFiles.forEach(f => {
+        const p = path.join(dir, f);
+        if (!fs.existsSync(p)) return;
+        const src = fs.readFileSync(p, 'utf8');
+        let m;
+        const tRe = /\bt\(\s*'([a-z0-9_.]+)'\s*[,)]/g;
+        while ((m = tRe.exec(src)) !== null) {
+          if (!DICT[m[1]]) missingKeys.push({ file: f, key: m[1] });
+        }
+        // 去除注释与 guard.js 违禁词表/正则后，按 JS token 扫描字符串中的残留中文
+        let stripped = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+        if (f === 'guard.js') {
+          stripped = stripped.replace(/const BANNED_ZH\s*=\s*\[[\s\S]*?\];/, '')
+            .replace(/const RE_CONTACT_STRONG\s*=.*?;/, '')
+            .replace(/const RE_CONTACT_PLATFORM\s*=.*?;/, '')
+            .replace(/const RE_CN_SOLICIT\s*=.*?;/, '');
+        }
+        const cjkSeqRe = /[\u4e00-\u9fff]+[a-zA-Z0-9]*/g;
+        const lines = stripped.split('\n');
+        lines.forEach((line, idx) => {
+          let cm;
+          cjkSeqRe.lastIndex = 0;
+          while ((cm = cjkSeqRe.exec(line)) !== null) {
+            const word = cm[0];
+            if (CANONICAL_STORED.has(word)) continue;
+            residuals.push({ file: f, line: idx + 1, text: word });
+          }
+        });
+      });
+
+      const ok = !dictIssues.length && !missingKeys.length && !residuals.length;
+      console.log(JSON.stringify({ ok, totalKeys: Object.keys(DICT).length, dictIssues, missingKeys, residuals }, null, 2));
+      process.exit(ok ? 0 : 1);
+    }
+    return;
+  }
+
+  // 浏览器环境初始化：注入缅文字体与样式
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap';
@@ -24,179 +536,112 @@
   `;
   document.head.appendChild(style);
 
-  // 2. 缅文 / 英文词典（以现有中文为基准）
-  const DICT = {
-    // 底部导航与核心按钮
-    '星球': { my: 'ဂြိုဟ်', en: 'Planet' },
-    '广场': { my: 'ရင်ပြင်', en: 'Square' },
-    '信号': { my: 'အချက်ပြ', en: 'Signals' },
-    '我的': { my: 'ကျွန်ုပ်', en: 'Me' },
-    '+ 发瞬间': { my: '+ ပို့စ်တင်', en: '+ Post' },
-    '编辑档案': { my: 'ပရိုဖိုင်ပြင်ရန်', en: 'Edit Profile' },
-    '未录制': { my: 'အသံမသွင်းရသေး', en: 'Not recorded' },
-    '录制声音': { my: 'အသံသွင်းရန်', en: 'Record Voice' },
-    '重新录制': { my: 'ပြန်လည်အသံသွင်း', en: 'Re-record' },
-    '停止录制': { my: 'အသံသွင်းရပ်ရန်', en: 'Stop' },
-    '声音名片': { my: 'အသံကတ်', en: 'Voice Card' },
-    '谁听过我': { my: 'ဘယ်သူနားထောင်လဲ', en: 'Who Heard Me' },
-    '打招呼': { my: 'နှုတ်ဆက်ရန်', en: 'Say Hi' },
-    '发送爱心': { my: 'အသည်းပို့ရန်', en: 'Send Heart' }, // 缅语待 AB 校对
-    '已发送爱心': { my: 'အသည်းပို့ပြီး', en: 'Heart Sent' }, // 缅语待 AB 校对
-    '同意爱心': { my: 'အသည်းလက်ခံရန်', en: 'Accept Heart' }, // 缅语待 AB 校对
-    '已交换': { my: 'လဲလှယ်ပြီး', en: 'Exchanged' }, // 缅语待 AB 校对
-    '收到爱心': { my: 'ရရှိသောအသည်း', en: 'Hearts' }, // 缅语待 AB 校对
-    '收到的爱心': { my: 'ရရှိသော အသည်းများ', en: 'Received Hearts' }, // 缅语待 AB 校对
-    '我发出的': { my: 'ကျွန်ုပ်ပို့ထားသော', en: 'Sent Hearts' }, // 缅语待 AB 校对
-    '已交换账号': { my: 'လဲလှယ်ပြီး အကောင့်များ', en: 'Exchanged Accounts' }, // 缅语待 AB 校对
-    '同意': { my: 'လက်ခံမည်', en: 'Accept' }, // 缅语待 AB 校对
-    '拒绝': { my: 'ငြင်းပယ်မည်', en: 'Decline' }, // 缅语待 AB 校对
-    '等待回应': { my: 'တုံ့ပြန်မှုစောင့်နေသည်', en: 'Pending' }, // 缅语待 AB 校对
-    '暂未同意': { my: 'လက်မခံသေးပါ', en: 'Declined' }, // 缅语待 AB 校对
-    '去 Telegram 聊': { my: 'Telegram တွင် စကားပြောရန်', en: 'Chat on Telegram' }, // 缅语待 AB 校对
-    '暂无用户名': { my: 'အသုံးပြုသူအမည်မရှိပါ', en: 'No username' }, // 缅语待 AB 校对
-    '向你发送了一颗爱心': { my: 'သင့်ထံ အသည်းတစ်ခု ပို့လိုက်သည်', en: 'sent you a heart' }, // 缅语待 AB 校对
-    '暂无收到的爱心': { my: 'ရရှိထားသော အသည်းမရှိသေးပါ', en: 'No hearts received yet' }, // 缅语待 AB 校对
-    '还没有发出爱心，去星球听听声音吧': { my: 'အသည်းမပို့ရသေးပါ၊ ဂြိုဟ်တွင် အသံများနားထောင်ကြည့်ပါ', en: 'No hearts sent yet. Explore voices on Planet!' }, // 缅语待 AB 校对
-    '双方同意爱心后，这里会显示对方的 Telegram 账号': { my: 'နှစ်ဦးစလုံး သဘောတူပြီးနောက် Telegram အကောင့်ကို ဤနေရာတွင် ပြသမည်', en: 'Telegram usernames appear here once both accept.' }, // 缅语待 AB 校对
-    '对方暂未设置 Telegram 用户名': { my: 'တစ်ဖက်လူသည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ', en: 'This user has not set a Telegram username yet' }, // 缅语待 AB 校对
-    '你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系': { my: 'သင်သည် Telegram အသုံးပြုသူအမည် မသတ်မှတ်ရသေးပါ။ Telegram ဆက်တင် → အသုံးပြုသူအမည် တွင် သတ်မှတ်ပေးပါ', en: 'You have no Telegram username yet. Go to Telegram Settings → Username so matches can reach you.' }, // 缅语待 AB 校对
-    '先给机器人 @love_match_2026_bot 发个 /start，才能收到爱心提醒': { my: 'အသည်းသတိပေးချက်များ ရရှိရန် @love_match_2026_bot သို့ /start ကို ဦးစွာပို့ပေးပါ', en: 'Send /start to @love_match_2026_bot first to receive heart alerts' }, // 缅语待 AB 校对
-    '提醒：不要转账，不要轻信陌生人资金往来': { my: 'သတိပေးချက် - ငွေမလွှဲပါနှင့်၊ သူစိမ်းများနှင့် ငွေကြေးကိစ္စ မယုံပါနှင့်', en: 'Safety tip: Never send money or trust financial requests from strangers.' }, // 缅语待 AB 校对
-    '已发送爱心，等待对方同意': { my: 'အသည်းပို့ပြီးပါပြီ၊ တစ်ဖက်လူ၏ သဘောတူညီမှုကို စောင့်နေသည်', en: 'Heart sent! Waiting for response' }, // 缅语待 AB 校对
-    '今日爱心次数已达上限（10次），明天再来吧': { my: 'ယနေ့ အသည်းပို့ခွင့် (၁၀ ကြိမ်) ပြည့်သွားပါပြီ၊ မနက်ဖြန်မှ ပြန်လာပါ', en: 'Daily heart limit reached (10/day). Come back tomorrow!' }, // 缅语待 AB 校对
-    '你已经向对方发送过爱心啦': { my: 'သင်သည် ဤသူထံ အသည်းပို့ပြီးသားဖြစ်သည်', en: 'You already sent a heart to this person' }, // 缅语待 AB 校对
-    '收到一颗新的爱心 ❤️': { my: 'အသည်းအသစ်တစ်ခု ရရှိပါသည် ❤️', en: 'You received a new heart ❤️' }, // 缅语待 AB 校对
-    '对方同意了你的爱心，已交换账号 🎉': { my: 'တစ်ဖက်လူက သင့်အသည်းကို လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ 🎉', en: 'Your heart was accepted! Accounts exchanged 🎉' }, // 缅语待 AB 校对
-    '已同意并交换账号': { my: 'လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ', en: 'Accepted! Accounts exchanged' }, // 缅语待 AB 校对
-    '已同意爱心，对方暂未设置 Telegram 用户名': { my: 'လက်ခံပြီးပါပြီ၊ တစ်ဖက်လူတွင် Telegram အသုံးပြုသူအမည် မရှိသေးပါ', en: 'Accepted, but this user has no Telegram username set' }, // 缅语待 AB 校对
-    '已拒绝该爱心': { my: 'အသည်းကို ငြင်းပယ်ပြီးပါပြီ', en: 'Heart declined' }, // 缅语待 AB 校对
-    '网络连接不稳定，爱心刷新暂时中断': { my: 'အင်တာနက်မတည်ငြိမ်သောကြောင့် အသည်းစာရင်း ပြန်လည်ရယူမှု ခေတ္တရပ်နေသည်', en: 'Network unstable, heart refresh paused' }, // 缅语待 AB 校对
-    '发送': { my: 'ပို့ရန်', en: 'Send' },
-    '保存': { my: 'သိမ်းဆည်းရန်', en: 'Save' },
-    '取消': { my: 'ပယ်ဖျက်', en: 'Cancel' },
-    '确定': { my: 'အတည်ပြု', en: 'Confirm' },
-    '举报': { my: 'တိုင်ကြားရန်', en: 'Report' },
-    '拉黑': { my: 'ပိတ်ဆို့ရန်', en: 'Block' }, // 缅语待 AB 校对
-    '直接拉黑': { my: 'တိုက်ရိုက်ပိတ်ဆို့ရန်', en: 'Block Directly' }, // 缅语待 AB 校对
-    '确认拉黑': { my: 'ပိတ်ဆို့ရန် အတည်ပြု', en: 'Confirm Block' }, // 缅语待 AB 校对
-    '我已满 18 岁': { my: 'ကျွန်ုပ် အသက် ၁၈ နှစ်ပြည့်ပြီးပါပြီ', en: 'I am 18+' }, // 缅语待 AB 校对
-    '提醒：不要转账，不要转去其他平台聊天': { my: 'သတိပေးချက် - ငွေမလွှဲပါနှင့်၊ အခြားပလက်ဖောင်းသို့ မပြောင်းပါနှင့်', en: 'Tip: Never transfer money or move chats to other platforms.' }, // 缅语待 AB 校对
-    '换一批': { my: 'နောက်တစ်သုတ်', en: 'Refresh' },
-
-    // 性别与匹配引导
-    '男生': { my: 'အမျိုးသား', en: 'Male' },
-    '女生': { my: 'အမျိုးသမီး', en: 'Female' },
-    '男': { my: 'ကျား', en: 'Male' },
-    '女': { my: 'မ', en: 'Female' },
-    '不限': { my: 'အားလုံး', en: 'Any' },
-    '开始探索': { my: 'စတင်ရှာဖွေရန်', en: 'Start Exploring' },
-
-    // 缅甸本地城市与地区
-    '仰光': { my: 'ရန်ကုန်', en: 'Yangon' },
-    '曼德勒': { my: 'မန္တလေး', en: 'Mandalay' },
-    '内比都': { my: 'နေပြည်တော်', en: 'Naypyidaw' },
-    '东枝': { my: 'တောင်ကြီး', en: 'Taunggyi' },
-    '毛淡棉': { my: 'မော်လမြိုင်', en: 'Mawlamyine' },
-    '全部地区': { my: 'ဒေသအားလုံး', en: 'All Regions' },
-
-    // 常见心情与标签
-    '深夜失眠中': { my: 'ညဉ့်နက်အိပ်မပျော်', en: 'Late Night Insomnia' },
-    '深夜聊天': { my: 'ညဉ့်နက်စကားပြော', en: 'Late Night Chat' },
-    '寻找同频': { my: 'စိတ်တူကိုယ်တူရှာ', en: 'Find Soulmate' },
-    '听歌放松': { my: 'သီချင်းနားထောင်', en: 'Listening to Music' },
-    '游戏开黑': { my: 'ဂိမ်းဆော့မယ်', en: 'Gaming' },
-    '日常分享': { my: 'နေ့စဉ်မျှဝေ', en: 'Daily Life' },
-    '灵魂旅人': { my: 'ဝိညာဉ်ခရီးသည်', en: 'Soul Traveler' },
-
-    // 提示语
-    '正在上传声音到云端...': { my: 'အသံဖိုင်တင်နေပါသည်...', en: 'Uploading voice...' },
-    '声音名片已同步云端': { my: 'အသံကတ်သိမ်းဆည်းပြီးပါပြီ', en: 'Voice synced to cloud' },
-    '有人刚刚听了你的声音名片': { my: 'တစ်ယောက်ယောက် သင့်အသံကို နားထောင်သွားသည်', en: 'Someone just heard your voice' },
-    '收到一条新的同频信号': { my: 'အချက်ပြမက်ဆေ့ချ်အသစ် ရောက်ရှိသည်', en: 'New signal received' },
-    '请允许麦克风权限后再录制': { my: 'မိုက်ခရိုဖုန်းခွင့်ပြုချက်ပေးပါ', en: 'Please allow microphone access' },
-    // 自定义照片头像（缅语待 AB 校对）
-    '照片头像': { my: 'ဓာတ်ပုံ ပရိုဖိုင်ပုံ', en: 'Photo Avatar' }, // 缅语待 AB 校对
-    '虚拟头像': { my: 'အီမိုဂျီ ပရိုဖိုင်ပုံ', en: 'Emoji Avatar' }, // 缅语待 AB 校对
-    '上传照片': { my: 'ဓာတ်ပုံတင်ရန်', en: 'Upload Photo' }, // 缅语待 AB 校对
-    '使用虚拟头像': { my: 'အီမိုဂျီသုံးမည်', en: 'Use Emoji' }, // 缅语待 AB 校对
-    '支持 JPG/PNG/WebP，原图不超过 2MB': { my: 'JPG/PNG/WebP ပံ့ပိုးသည်၊ 2MB အောက်ဖြစ်ရမည်', en: 'JPG/PNG/WebP supported, max 2MB' }, // 缅语待 AB 校对
-    '正在上传头像...': { my: 'ပရိုဖိုင်ပုံ တင်နေပါသည်...', en: 'Uploading avatar...' }, // 缅语待 AB 校对
-    '头像已上传，审核通过后他人可见': { my: 'ပရိုဖိုင်ပုံ တင်ပြီးပါပြီ၊ စစ်ဆေးအတည်ပြုပြီးနောက် အခြားသူများမြင်နိုင်မည်', en: 'Avatar uploaded! Visible to others after review' }, // 缅语待 AB 校对
-    '头像审核中，通过后他人可见': { my: 'ပရိုဖိုင်ပုံ စစ်ဆေးနေသည်၊ အတည်ပြုပြီးမှ အခြားသူများမြင်နိုင်မည်', en: 'Avatar under review, visible once approved' }, // 缅语待 AB 校对
-    '头像未通过审核，请重新上传': { my: 'ပရိုဖိုင်ပုံ အတည်မပြုပါ၊ ပြန်လည်တင်ပေးပါ', en: 'Avatar not approved, please upload another' }, // 缅语待 AB 校对
-    '自定义头像已通过审核': { my: 'ပရိုဖိုင်ပုံ အတည်ပြုပြီးပါပြီ', en: 'Custom avatar approved' }, // 缅语待 AB 校对
-    '已移除照片，将使用虚拟头像': { my: 'ဓာတ်ပုံဖယ်ရှားပြီးပါပြီ၊ အီမိုဂျီကို အသုံးပြုပါမည်', en: 'Photo removed, using emoji avatar' }, // 缅语待 AB 校对
-    '图片不能超过 2MB，请重新选择': { my: 'ပုံဖိုင်သည် 2MB ထက်မကျော်ရပါ၊ ပြန်ရွေးပေးပါ', en: 'Image must be under 2MB' }, // 缅语待 AB 校对
-    '请选择图片文件': { my: 'ဓာတ်ပုံဖိုင်ကို ရွေးချယ်ပေးပါ', en: 'Please select an image file' }, // 缅语待 AB 校对
-    '图片处理失败，请换一张重试': { my: 'ပုံပြုပြင်မှု မအောင်မြင်ပါ၊ အခြားပုံဖြင့် စမ်းကြည့်ပါ', en: 'Failed to process image, please try another' }, // 缅语待 AB 校对
-    '头像上传失败，请稍后重试': { my: 'ပရိုဖိုင်ပုံတင်မှု မအောင်မြင်ပါ၊ ထပ်စမ်းကြည့်ပါ', en: 'Avatar upload failed, please try again' }, // 缅语待 AB 校对
-    '不支持的图片格式，请重新选择': { my: 'မပံ့ပိုးသော ပုံဖိုင်အမျိုးအစားဖြစ်သည်', en: 'Unsupported image format' }, // 缅语待 AB 校对
-    '头像路径无效，请重新上传': { my: 'ပရိုဖိုင်ပုံလမ်းကြောင်း မမှန်ကန်ပါ၊ ပြန်တင်ပေးပါ', en: 'Invalid avatar path, please re-upload' } // 缅语待 AB 校对
-  };
-
-  const LANGS = ['my', 'zh', 'en'];
-  const LABELS = { my: '🌐 မြန်မာ', zh: '🌐 中文', en: '🌐 EN' };
-  let curLang = localStorage.getItem('ss_lang') || 'my';
-  if (!LANGS.includes(curLang)) curLang = 'my';
-
-  const origText = new WeakMap();
-  const origPh = new WeakMap();
-
-  function translateStr(str, lang) {
-    if (!str || lang === 'zh') return str;
-    const trimmed = str.trim();
-    if (DICT[trimmed] && DICT[trimmed][lang]) {
-      return str.replace(trimmed, DICT[trimmed][lang]);
-    }
-    return str;
-  }
-
-  window.ssT = function(str) {
-    return translateStr(String(str == null ? '' : str), curLang);
-  };
-
-  function applyLang(root) {
-    document.body.classList.toggle('lang-my', curLang === 'my');
-    const walker = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, null);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!node.parentElement || node.parentElement.id === 'ssLangBtn') continue;
-      if (['SCRIPT', 'STYLE'].includes(node.parentElement.tagName)) continue;
-      if (!origText.has(node)) origText.set(node, node.nodeValue);
-      const base = origText.get(node);
-      const next = translateStr(base, curLang);
-      if (node.nodeValue !== next) node.nodeValue = next;
-    }
-    (root || document).querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
-      if (!origPh.has(el)) origPh.set(el, el.placeholder);
-      const base = origPh.get(el);
-      const next = translateStr(base, curLang);
-      if (el.placeholder !== next) el.placeholder = next;
+  function applyStaticI18n(root) {
+    const scope = root || document;
+    document.documentElement.lang = curLang === 'zh' ? 'zh-CN' : curLang;
+    if (document.body) document.body.classList.toggle('lang-my', curLang === 'my');
+    scope.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      if (key && DICT[key]) {
+        const next = translateKey(key);
+        if (el.textContent !== next) el.textContent = next;
+      }
+    });
+    scope.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      if (key && DICT[key]) {
+        const next = translateKey(key);
+        if (el.placeholder !== next) el.placeholder = next;
+      }
     });
   }
 
-  // 3. 插入 header 心情按钮旁
-  const btn = document.createElement('button');
-  btn.id = 'ssLangBtn';
-  btn.textContent = LABELS[curLang];
-  btn.onclick = () => {
-    curLang = LANGS[(LANGS.indexOf(curLang) + 1) % LANGS.length];
-    localStorage.setItem('ss_lang', curLang);
-    btn.textContent = LABELS[curLang];
-    applyLang(document.body);
+  function refreshAllUI() {
+    applyStaticI18n(document);
+    if (typeof window.renderHeader === 'function') window.renderHeader();
+    if (typeof window.renderRegion === 'function') window.renderRegion();
+    if (typeof window.renderOrbit === 'function') window.renderOrbit(true);
+    if (typeof window.renderSignals === 'function') window.renderSignals();
+    if (typeof window.renderMe === 'function') window.renderMe();
     if (typeof window.renderDailyPrompt === 'function') window.renderDailyPrompt();
-    if (typeof window.ssSyncLanguage === 'function') window.ssSyncLanguage(curLang);
-  };
-  const hdrSlot = document.querySelector('header .header-actions') || document.querySelector('header');
-  (hdrSlot || document.body).appendChild(btn);
+    if (typeof window.ssRerenderActiveModal === 'function') window.ssRerenderActiveModal();
+    if (typeof window.ssRerenderBanner === 'function') window.ssRerenderBanner();
+    if (typeof window.ssRerenderToast === 'function') window.ssRerenderToast();
+  }
 
-  // 4. 自动监听弹窗与动态内容刷新
-  let timer = null;
-  const obs = new MutationObserver(() => {
-    clearTimeout(timer);
-    timer = setTimeout(() => applyLang(document.body), 40);
-  });
-  obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  function setLang(nextLang, opts) {
+    if (!LANGS.includes(nextLang)) return curLang;
+    curLang = nextLang;
+    try { localStorage.setItem('ss_lang', curLang); } catch (e) {}
+    const btn = document.getElementById('ssLangBtn');
+    if (btn) btn.textContent = LABELS[curLang];
+    refreshAllUI();
+    if ((!opts || !opts.skipSync) && typeof window.ssSyncLanguage === 'function') {
+      window.ssSyncLanguage(curLang);
+    }
+    return curLang;
+  }
 
-  applyLang(document.body);
+  // 浏览器运行时翻译完整性检查函数
+  function auditDomResiduals() {
+    const dictIssues = auditDict();
+    const domResiduals = [];
+    const cjkRe = /[\u4e00-\u9fff]/;
+    const myRe = /[\u1000-\u109f]/;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.id === 'ssLangBtn') continue;
+      if (['SCRIPT', 'STYLE'].includes(parent.tagName)) continue;
+      if (parent.closest('[data-i18n-user="1"]')) continue;
+      const text = (node.nodeValue || '').trim();
+      if (!text) continue;
+      if (curLang !== 'zh' && cjkRe.test(text)) {
+        domResiduals.push({ type: 'text', selector: parent.id ? '#' + parent.id : parent.className || parent.tagName, text });
+      } else if (curLang !== 'my' && myRe.test(text)) {
+        domResiduals.push({ type: 'text', selector: parent.id ? '#' + parent.id : parent.className || parent.tagName, text });
+      }
+    }
+    document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+      const ph = (el.placeholder || '').trim();
+      if (!ph) return;
+      if ((curLang !== 'zh' && cjkRe.test(ph)) || (curLang !== 'my' && myRe.test(ph))) {
+        domResiduals.push({ type: 'placeholder', selector: el.id ? '#' + el.id : el.tagName, text: ph });
+      }
+    });
+    return { ok: dictIssues.length === 0 && domResiduals.length === 0, lang: curLang, dictIssues, domResiduals };
+  }
+
+  // 暴露全局 i18n API
+  window.t = function (key, params) { return translateKey(key, params); };
+  window.ssT = window.t;
+  window.te = function (type, value) { return translateEnum(type, value); };
+  window.ssTEnum = window.te;
+  window.ssGetLang = function () { return curLang; };
+  window.ssSetLang = setLang;
+  window.ssNormalizeCity = normalizeCity;
+  window.ssApplyStaticI18n = applyStaticI18n;
+  window.ssAuditI18n = auditDomResiduals;
+  window.ssI18n = { DICT, ENUM_MAPS, LANGS, t: window.t, te: window.te, getLang: window.ssGetLang, setLang, normalizeCity, audit: auditDomResiduals };
+
+  function mountLangButton() {
+    if (document.getElementById('ssLangBtn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'ssLangBtn';
+    btn.textContent = LABELS[curLang];
+    btn.onclick = () => {
+      const next = LANGS[(LANGS.indexOf(curLang) + 1) % LANGS.length];
+      setLang(next);
+    };
+    const hdrSlot = document.querySelector('header .header-actions') || document.querySelector('header');
+    (hdrSlot || document.body).appendChild(btn);
+    applyStaticI18n(document);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountLangButton);
+  } else {
+    mountLangButton();
+  }
 })();

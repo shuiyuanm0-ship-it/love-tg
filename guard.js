@@ -6,35 +6,16 @@
     }).replace(/\u3000/g, ' ');
   }
 
-  // 提示文案：中文为主、英文附后；缅语单句（待 AB 校对）
-  const TIPS = {
-    link: {
-      zhEn: '暂不支持发送链接 / Links are not allowed',
-      // 缅语提示（待 AB 校对）
-      my: 'လင့်ခ်များ ပို့၍မရပါ'
-    },
-    contact: {
-      zhEn: '请勿发送外部联系方式 / External contacts are not allowed',
-      // 缅语提示（待 AB 校对）
-      my: 'ပြင်ပဆက်သွယ်ရန်အချက်အလက် မပို့ပါနှင့်'
-    },
-    phone: {
-      zhEn: '请勿发送手机号或长数字 / Phone numbers are not allowed',
-      // 缅语提示（待 AB 校对）
-      my: 'ဖုန်းနံပါတ်များ ပို့၍မရပါ'
-    },
-    banned: {
-      zhEn: '消息包含违规词，无法发送 / Restricted content detected',
-      // 缅语提示（待 AB 校对）
-      my: 'ခွင့်မပြုသော စကားလုံးများ ပါဝင်နေပါသည်'
-    }
+  const TIP_KEYS = {
+    link: 'guard.link',
+    contact: 'guard.contact',
+    phone: 'guard.phone',
+    banned: 'guard.banned'
   };
 
   function pickTip(reason) {
-    const item = TIPS[reason] || TIPS.banned;
-    let lang = '';
-    try { lang = localStorage.getItem('ss_lang') || ''; } catch (e) {}
-    return lang === 'my' ? item.my : item.zhEn;
+    const key = TIP_KEYS[reason] || TIP_KEYS.banned;
+    return typeof window.t === 'function' ? window.t(key) : key;
   }
 
   // 1. 链接规则：协议头、www、常见短链、Telegram/社交短域、裸域名

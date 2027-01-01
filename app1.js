@@ -26,8 +26,8 @@ const SOULS=[];
 const KEY='soul_space_tg_v7';
 const EMPTY_GREETS=()=>({received:[],sent:[],exchanged:[],dailyUsed:0,dailyLimit:10});
 let state=(()=>{
-  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'喜欢喝咖啡、打游戏，随缘找个同频的人聊聊天。',tags:[]},heardBy:[],greets:EMPTY_GREETS()};
-  try{const r=localStorage.getItem(KEY);if(r){const p=Object.assign(b,JSON.parse(r));delete p.moments;delete p.signals;if(!p.greets||typeof p.greets!=='object')p.greets=EMPTY_GREETS();else{p.greets.received=Array.isArray(p.greets.received)?p.greets.received:[];p.greets.sent=Array.isArray(p.greets.sent)?p.greets.sent:[];p.greets.exchanged=Array.isArray(p.greets.exchanged)?p.greets.exchanged:[];}return p;}const o=localStorage.getItem('soul_space_tg_v6');if(o){const p=JSON.parse(o);if(p.profile){b.profile.name=p.profile.name||tgName;b.profile.avatar=p.profile.avatar||'🦊';b.profile.city=p.profile.city||'仰光';b.profile.bio=p.profile.bio||b.profile.bio;if(p.profile.tags)b.profile.tags=p.profile.tags;b.region=b.profile.city;}}}catch(e){}
+  const b={setupDone:false,region:'仰光',blocked:[],profile:{name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'',tags:[]},heardBy:[],greets:EMPTY_GREETS()};
+  try{const r=localStorage.getItem(KEY);if(r){const p=Object.assign(b,JSON.parse(r));delete p.moments;delete p.signals;if(!p.greets||typeof p.greets!=='object')p.greets=EMPTY_GREETS();else{p.greets.received=Array.isArray(p.greets.received)?p.greets.received:[];p.greets.sent=Array.isArray(p.greets.sent)?p.greets.sent:[];p.greets.exchanged=Array.isArray(p.greets.exchanged)?p.greets.exchanged:[];}return p;}const o=localStorage.getItem('soul_space_tg_v6');if(o){const p=JSON.parse(o);if(p.profile){b.profile.name=p.profile.name||tgName;b.profile.avatar=p.profile.avatar||'🦊';b.profile.city=p.profile.city||'仰光';b.profile.bio=p.profile.bio||'';if(p.profile.tags)b.profile.tags=p.profile.tags;b.region=b.profile.city;}}}catch(e){}
   if(tgName!=='灵魂旅人'&&b.profile.name==='灵魂旅人')b.profile.name=tgName;return b;
 })();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}};
@@ -44,7 +44,7 @@ function getGreetStateForPeer(tgId){
 }
 function openTelegramUser(username){
   const clean=String(username||'').trim().replace(/^@+/,'');
-  if(!clean)return showToast('对方暂未设置 Telegram 用户名');
+  if(!clean)return showToast('greet.peer_no_username');
   const url='https://t.me/'+encodeURIComponent(clean);
   haptic('light');
   try{if(tg&&typeof tg.openTelegramLink==='function'){tg.openTelegramLink(url);return;}}catch(e){}
@@ -70,42 +70,188 @@ function getPool(){
   return base;
 }
 let pFilter='all',activeSoul=null,isBlind=false,vTimer=null,vKey=null,rec=null,chunks=[],myUrl=null,myAudio=null,myDur=0,isRec=false,recTs=0,recTick=null,audioCtx=null,analyser=null,matching=false,modalLocked=false,ageModalOpen=false,obGen='',obTgt='',obMan=false,tT=null;
+let _activeModalRerender=null,_lastToastSpec=null;
+let _playBlobUrl=null,_playWebAudio=null,_playSeq=0;
 function pickRecMime(){
   if(!window.MediaRecorder||typeof MediaRecorder.isTypeSupported!=='function')return '';
-  for(const m of ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'])try{if(MediaRecorder.isTypeSupported(m))return m;}catch(e){}
+  for(const m of ['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg;codecs=opus'])try{if(MediaRecorder.isTypeSupported(m))return m;}catch(e){}
+  return '';
+}
+function normalizeAudioMime(mime,pathOrUrl){
+  const base=String(mime||'').split(';')[0].trim().toLowerCase();
+  if(base==='audio/mp4'||base==='audio/m4a'||base==='audio/x-m4a'||base==='audio/aac'||base==='audio/mp4a-latm'||base==='video/mp4')return 'audio/mp4';
+  if(base==='audio/webm'||base==='video/webm')return 'audio/webm';
+  if(base==='audio/ogg'||base==='application/ogg')return 'audio/ogg';
+  if(base==='audio/mpeg'||base==='audio/mp3')return 'audio/mpeg';
+  const ref=String(pathOrUrl||'').split('?')[0].toLowerCase();
+  if(ref.endsWith('.m4a')||ref.endsWith('.mp4')||ref.endsWith('.aac'))return 'audio/mp4';
+  if(ref.endsWith('.webm'))return 'audio/webm';
+  if(ref.endsWith('.ogg'))return 'audio/ogg';
+  if(ref.endsWith('.mp3'))return 'audio/mpeg';
   return '';
 }
 function mimeExt(mime){
-  const s=String(mime||'').toLowerCase();
-  return s.includes('mp4')||s.includes('aac')?'m4a':s.includes('webm')?'webm':s.includes('ogg')?'ogg':'bin';
+  const s=normalizeAudioMime(mime)||String(mime||'').toLowerCase();
+  return s.includes('mp4')||s.includes('aac')?'m4a':s.includes('webm')?'webm':s.includes('ogg')?'ogg':s.includes('mpeg')?'mp3':'bin';
+}
+function classifyAudioError(audioEl,err){
+  if(err&&err.name==='NotAllowedError')return 'autoplay_blocked';
+  if(err&&err.name==='NotSupportedError')return 'src_unsupported';
+  if(err&&err.name==='AbortError')return 'aborted';
+  const code=audioEl&&audioEl.error&&audioEl.error.code;
+  if(code===1)return 'media_aborted';
+  if(code===2)return 'media_network';
+  if(code===3)return 'media_decode';
+  if(code===4)return 'src_unsupported';
+  return 'play_err';
 }
 function stopAll(){
+  _playSeq++;
   clearInterval(vTimer);vTimer=null;vKey=null;
-  if(myAudio){myAudio.onerror=null;myAudio.pause();try{myAudio.currentTime=0;}catch(e){}myAudio=null;}
+  if(myAudio){myAudio.onerror=null;myAudio.onended=null;try{myAudio.pause();myAudio.currentTime=0;}catch(e){}myAudio=null;}
+  if(_playWebAudio){
+    try{_playWebAudio.src.onended=null;_playWebAudio.src.stop();}catch(e){}
+    try{_playWebAudio.ctx.close();}catch(e){}
+    _playWebAudio=null;
+  }
+  if(_playBlobUrl){try{URL.revokeObjectURL(_playBlobUrl);}catch(e){}_playBlobUrl=null;}
   document.querySelectorAll('.voice-player.playing,.mini-voice.playing').forEach(el=>{
     el.classList.remove('playing');el.querySelectorAll('.lit').forEach(b=>b.classList.remove('lit'));
     const b=el.querySelector('.play-btn,.mini-play');if(b)b.innerHTML=PLAY;
-    const t=el.querySelector('.voice-time');if(t&&el.dataset.sec)t.textContent=fmt(el.dataset.sec);
+    const tEl=el.querySelector('.voice-time');if(tEl&&el.dataset.sec&&Number(el.dataset.sec)>0)tEl.textContent=fmt(el.dataset.sec);
   });
 }
-function playVoice(key,el,sec,cap,url){
-  haptic();const same=vKey===key;stopAll();if(same)return;
-  vKey=key;el.dataset.sec=sec;el.classList.add('playing');
-  const b=el.querySelector('.play-btn,.mini-play'),t=el.querySelector('.voice-time'),bars=[...el.querySelectorAll('.w-bar,.mini-waves span')];
-  if(b)b.innerHTML=PAUSE;if(cap)cap.classList.add('show');
-  if(url){
-    const a=new Audio(url);myAudio=a;
-    const fail=()=>{if(myAudio!==a)return;stopAll();showToast('这段声音暂时播放不了');};
-    a.onerror=fail;const p=a.play();if(p&&p.catch)p.catch(fail);
+function createAudioEl(src){
+  const a=new Audio();
+  a.preload='auto';
+  a.playsInline=true;
+  try{a.setAttribute('playsinline','');}catch(e){}
+  a.src=src;
+  return a;
+}
+function playWithAudioEl(src,seq,onEnded){
+  return new Promise((resolve,reject)=>{
+    const a=createAudioEl(src);
+    myAudio=a;
+    let settled=false;
+    const ok=()=>{if(settled)return;settled=true;resolve(a);};
+    const fail=(err)=>{
+      if(settled)return;settled=true;
+      const code=classifyAudioError(a,err);
+      if(myAudio===a){a.onerror=null;a.onended=null;try{a.pause();}catch(e){}myAudio=null;}
+      reject(code);
+    };
+    a.onended=()=>{if(seq===_playSeq&&typeof onEnded==='function')onEnded();};
+    a.onerror=()=>fail(null);
+    try{a.load();}catch(e){}
+    try{
+      const p=a.play();
+      if(p&&typeof p.then==='function')p.then(ok,fail);
+      else ok();
+    }catch(err){fail(err);}
+  });
+}
+async function playWithWebAudio(buf,seq,onEnded){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)throw 'webaudio_unsupported';
+  const ctx=new AC();
+  try{if(ctx.state==='suspended'&&ctx.resume)await ctx.resume();}catch(e){}
+  let decoded;
+  try{decoded=await ctx.decodeAudioData(buf.slice(0));}
+  catch(e){try{ctx.close();}catch(_){}throw 'decode_err';}
+  if(seq!==_playSeq){try{ctx.close();}catch(_){}return;}
+  const src=ctx.createBufferSource();
+  src.buffer=decoded;
+  src.connect(ctx.destination);
+  src.onended=()=>{if(seq===_playSeq&&typeof onEnded==='function')onEnded();};
+  _playWebAudio={ctx,src,dur:decoded.duration||0,startAt:ctx.currentTime};
+  src.start(0);
+}
+function playVoice(key,el,sec,cap,url,opts){
+  haptic();const same=vKey===key;stopAll();if(same)return false;
+  const options=opts||{};
+  if(!url){
+    showToast('err.with_code',{msg:t('voice.play_failed'),code:options.emptyCode||'no_url'});
+    return false;
   }
-  const ms=Math.max(1,sec)*1000,st=Date.now();
-  vTimer=setInterval(()=>{const e=Date.now()-st,p=Math.min(1,e/ms),lit=Math.ceil(p*bars.length);bars.forEach((x,i)=>x.classList.toggle('lit',i<lit));if(t)t.textContent=fmt(Math.ceil((ms-e)/1000));if(p>=1)stopAll();},110);
+  const seq=++_playSeq;
+  vKey=key;el.dataset.sec=sec;el.classList.add('playing');
+  const b=el.querySelector('.play-btn,.mini-play'),tEl=el.querySelector('.voice-time'),bars=[...el.querySelectorAll('.w-bar,.mini-waves span')];
+  if(b)b.innerHTML=PAUSE;if(cap)cap.classList.add('show');
+  const onEnded=()=>{if(seq===_playSeq)stopAll();};
+  const reportFail=(code)=>{
+    if(seq!==_playSeq)return;
+    stopAll();
+    showToast('err.with_code',{msg:t('voice.play_failed'),code:code||'play_err'});
+  };
+  const startFallback=async (firstCode)=>{
+    if(seq!==_playSeq)return;
+    if(firstCode==='autoplay_blocked'||!/^https?:\/\//i.test(url)){
+      reportFail(firstCode);
+      return;
+    }
+    try{
+      let fetchUrl=url;
+      let res=await fetch(fetchUrl,{mode:'cors',credentials:'omit'});
+      if((res.status===400||res.status===401||res.status===403)&&typeof options.resign==='function'){
+        const fresh=await options.resign();
+        if(seq!==_playSeq)return;
+        if(fresh){
+          fetchUrl=fresh;
+          res=await fetch(fetchUrl,{mode:'cors',credentials:'omit'});
+        }
+      }
+      if(seq!==_playSeq)return;
+      if(!res.ok){reportFail('http_'+res.status);return;}
+      const buf=await res.arrayBuffer();
+      if(seq!==_playSeq)return;
+      if(!buf||buf.byteLength===0){reportFail('empty_audio');return;}
+      const ct=res.headers&&typeof res.headers.get==='function'?res.headers.get('content-type'):'';
+      const blobMime=normalizeAudioMime(ct,options.voicePath||fetchUrl)||'audio/mp4';
+      const blobUrl=URL.createObjectURL(new Blob([buf],{type:blobMime}));
+      _playBlobUrl=blobUrl;
+      try{
+        await playWithAudioEl(blobUrl,seq,onEnded);
+      }catch(blobCode){
+        if(seq!==_playSeq)return;
+        if(blobCode==='autoplay_blocked'){reportFail(blobCode);return;}
+        try{
+          await playWithWebAudio(buf,seq,onEnded);
+        }catch(waCode){
+          reportFail(blobCode||waCode||firstCode);
+        }
+      }
+    }catch(netErr){
+      reportFail(firstCode==='media_network'?'media_network':'fetch_err');
+    }
+  };
+  playWithAudioEl(url,seq,onEnded).catch(startFallback);
+  const fallbackMs=Math.max(1,sec||1)*1000,st=Date.now();
+  vTimer=setInterval(()=>{
+    if(seq!==_playSeq)return;
+    let curSec=0,totSec=fallbackMs/1000,hasRealAudio=false;
+    if(myAudio){
+      hasRealAudio=true;
+      curSec=myAudio.currentTime||0;
+      if(isFinite(myAudio.duration)&&myAudio.duration>0)totSec=myAudio.duration;
+    }else if(_playWebAudio){
+      hasRealAudio=true;
+      curSec=Math.max(0,_playWebAudio.ctx.currentTime-_playWebAudio.startAt);
+      if(_playWebAudio.dur>0)totSec=_playWebAudio.dur;
+    }else{
+      curSec=(Date.now()-st)/1000;
+    }
+    const p=Math.min(1,totSec>0?curSec/totSec:0),lit=Math.ceil(p*bars.length);
+    bars.forEach((x,i)=>x.classList.toggle('lit',i<lit));
+    if(tEl)tEl.textContent=fmt(Math.max(0,Math.ceil(totSec-curSec)));
+    if(!hasRealAudio&&p>=1)stopAll();
+  },110);
+  return true;
 }
 function isAgeConfirmed(){try{return localStorage.getItem('ss_age_ok')==='1';}catch(e){return false;}}
 function openAgeModal(){
   ageModalOpen=true;
-  // 缅语提示待 AB 校对
-  openModal(`<div class="handle"></div><div class="sheet-title" style="text-align:center;font-size:19px">18+ 年龄确认</div><div class="age-box"><div class="age-line main">本应用仅限 18 岁以上使用</div><div class="age-line">This app is for users aged 18+ only.</div><div class="age-line">ဤအက်ပ်ကို အသက် ၁၈ နှစ်နှင့်အထက်သာ အသုံးပြုနိုင်ပါသည်</div></div><button class="btn-primary" onclick="confirmAge18()">我已满 18 岁</button>`,true);
+  openModal(`<div class="handle"></div><div class="sheet-title" style="text-align:center;font-size:19px">${esc(t('age.title'))}</div><div class="age-box"><div class="age-line main">${esc(t('age.desc'))}</div></div><button class="btn-primary" onclick="confirmAge18()">${esc(t('age.confirm'))}</button>`,true,()=>openAgeModal());
 }
 function confirmAge18(){
   haptic('success');
@@ -113,12 +259,40 @@ function confirmAge18(){
   ageModalOpen=false;closeModal(true);
   if(!state.setupDone)openOnboardSheet();
 }
-function openModal(h,lock=false){modalLocked=!!lock;document.getElementById('modalBody').innerHTML=h;document.getElementById('modalMask').classList.add('show');document.body.classList.add('modal-open');}
-function closeModal(force=false){if(ageModalOpen&&!isAgeConfirmed())return;if(modalLocked&&!force)return;modalLocked=false;stopAll();document.getElementById('modalMask').classList.remove('show');document.body.classList.remove('modal-open');if(window._orbitPendingRender){window._orbitPendingRender=false;const pv=document.getElementById('view-planet');if(pv&&pv.classList.contains('active')&&typeof renderOrbit==='function')renderOrbit();}}
+function openModal(h,lock=false,rerenderFn=null){
+  modalLocked=!!lock;
+  _activeModalRerender=typeof rerenderFn==='function'?rerenderFn:null;
+  document.getElementById('modalBody').innerHTML=h;
+  document.getElementById('modalMask').classList.add('show');
+  document.body.classList.add('modal-open');
+}
+window.ssRerenderActiveModal=function(){
+  const mask=document.getElementById('modalMask');
+  if(mask&&mask.classList.contains('show')&&typeof _activeModalRerender==='function'){
+    _activeModalRerender();
+  }
+};
+function closeModal(force=false){
+  if(ageModalOpen&&!isAgeConfirmed())return;
+  if(modalLocked&&!force)return;
+  modalLocked=false;_activeModalRerender=null;stopAll();
+  document.getElementById('modalMask').classList.remove('show');
+  document.body.classList.remove('modal-open');
+  if(window._orbitPendingRender){
+    window._orbitPendingRender=false;
+    const pv=document.getElementById('view-planet');
+    if(pv&&pv.classList.contains('active')&&typeof renderOrbit==='function')renderOrbit();
+  }
+}
 let pendingBlock=null;
+function renderBlockConfirmModal(){
+  if(!pendingBlock)return;
+  const dispName=te('name',pendingBlock.name);
+  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('block.confirm_title',{name:dispName}))}</div><div class="report-note">${esc(t('block.confirm_note'))}</div><div class="sheet-actions"><button class="btn-secondary" onclick="closeModal()">${esc(t('common.cancel'))}</button><button class="btn-primary" onclick="doBlockPending()">${esc(t('block.confirm_btn'))}</button></div>`,false,()=>renderBlockConfirmModal());
+}
 function confirmBlockUser(soulId,tgId,name){
   haptic();pendingBlock={soulId:soulId||'',tgId:tgId||null,name:name||'对方'};
-  openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">确认拉黑 ${esc(pendingBlock.name)}？</div><div class="report-note">拉黑后将不再向你推荐对方，互动记录也会移除，对方不会知道。</div><div class="sheet-actions"><button class="btn-secondary" onclick="closeModal()">取消</button><button class="btn-primary" onclick="doBlockPending()">确认拉黑</button></div>`);
+  renderBlockConfirmModal();
 }
 function doBlockPending(){
   if(!pendingBlock)return;
@@ -136,19 +310,40 @@ function doBlockPending(){
     }
     save();renderOrbit();renderSignals();renderMe();
   }
-  closeModal();showToast('已拉黑，对方不会知道');
+  closeModal();showToast('block.done_toast');
 }
-function showToast(m){const e=document.getElementById('toast');const txt=(typeof window.ssT==='function')?window.ssT(m):m;e.textContent=txt;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),2400);}
+function resolveToastText(spec){
+  if(!spec)return '';
+  const m=spec.keyOrMsg;
+  if(typeof window.ssI18n==='object'&&window.ssI18n.DICT&&window.ssI18n.DICT[m]){
+    return t(m,spec.params);
+  }
+  return String(m==null?'':m);
+}
+function showToast(m,params){
+  const e=document.getElementById('toast');
+  _lastToastSpec={keyOrMsg:m,params:params||null};
+  e.textContent=resolveToastText(_lastToastSpec);
+  e.classList.add('show');
+  clearTimeout(tT);
+  tT=setTimeout(()=>e.classList.remove('show'),2400);
+}
+window.ssRerenderToast=function(){
+  const e=document.getElementById('toast');
+  if(e&&e.classList.contains('show')&&_lastToastSpec){
+    e.textContent=resolveToastText(_lastToastSpec);
+  }
+};
 function openOnboardSheet(){obGen=state.profile.gender||'';obTgt=state.profile.targetGender||'';obMan=false;renderOnboard();}
 function renderOnboard(){
-  openModal(`<div class="handle"></div><div class="sheet-title" style="text-align:center;font-size:19px">进入前先设置匹配偏好</div><div class="ob-sub">选好你的性别与想认识的对象，进入后将严格只为你推荐符合条件的人</div><div class="field"><label>1. 我是</label><div class="ob-grid"><button class="ob-card ${obGen==='男生'?'on-m':''}" onclick="pickObGen('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">男生</span></button><button class="ob-card ${obGen==='女生'?'on-f':''}" onclick="pickObGen('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">女生</span></button></div></div><div class="field" style="margin-bottom:20px"><label>2. 我想匹配</label><div class="ob-grid"><button class="ob-card ${obTgt==='女生'?'on-f':''}" onclick="pickObTgt('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">只看女生</span></button><button class="ob-card ${obTgt==='男生'?'on-m':''}" onclick="pickObTgt('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">只看男生</span></button></div></div><button class="btn-primary" onclick="confirmOnboard()">确认并进入 SoulSpace</button>`,true);
+  openModal(`<div class="handle"></div><div class="sheet-title" style="text-align:center;font-size:19px">${esc(t('onboard.title'))}</div><div class="ob-sub">${esc(t('onboard.sub'))}</div><div class="field"><label>${esc(t('onboard.step1'))}</label><div class="ob-grid"><button class="ob-card ${obGen==='男生'?'on-m':''}" onclick="pickObGen('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">${esc(te('gender','男生'))}</span></button><button class="ob-card ${obGen==='女生'?'on-f':''}" onclick="pickObGen('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">${esc(te('gender','女生'))}</span></button></div></div><div class="field" style="margin-bottom:20px"><label>${esc(t('onboard.step2'))}</label><div class="ob-grid"><button class="ob-card ${obTgt==='女生'?'on-f':''}" onclick="pickObTgt('女生')"><span class="ob-ico" style="color:#f472b6">♀</span><span class="ob-txt">${esc(te('target_only','女生'))}</span></button><button class="ob-card ${obTgt==='男生'?'on-m':''}" onclick="pickObTgt('男生')"><span class="ob-ico" style="color:#60a5fa">♂</span><span class="ob-txt">${esc(te('target_only','男生'))}</span></button></div></div><button class="btn-primary" onclick="confirmOnboard()">${esc(t('onboard.confirm'))}</button>`,true,()=>renderOnboard());
 }
 function pickObGen(g){haptic();obGen=g;if(!obMan)obTgt=g==='男生'?'女生':'男生';renderOnboard();}
-function pickObTgt(t){haptic();obTgt=t;obMan=true;renderOnboard();}
+function pickObTgt(tVal){haptic();obTgt=tVal;obMan=true;renderOnboard();}
 function confirmOnboard(){
-  if(!obGen||!obTgt)return showToast('请先选择你的性别和想匹配的对象');
+  if(!obGen||!obTgt)return showToast('onboard.pick_both');
   haptic('success');state.profile.gender=obGen;state.profile.targetGender=obTgt;state.setupDone=true;
   save();closeModal(true);renderRegion();renderOrbit();renderSignals();renderMe();
-  showToast(`已设置：${obGen} · 只匹配${obTgt}`);
+  showToast('onboard.saved_toast',{gender:te('gender',obGen),target:te('target_only',obTgt)});
 }
 const APP1_OK=1;

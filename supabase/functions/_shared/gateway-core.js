@@ -19,19 +19,19 @@ export const GREET_NOTIFY_COPY = {
     zh: "有人喜欢你的声音 ❤️ 打开 SoulSpace 看看",
     en: "Someone likes your voice ❤️ Open SoulSpace to see",
     // 缅语待 AB 校对
-    my: "တစ်ယောက်ယောက် သင့်အသံကို နှစ်သက်နေပါသည် ❤️ SoulSpace ဖွင့်ကြည့်ပါ",
+    my: "တစ်ယောက်ယောက်က မင်းအသံကို သဘောကျနေတယ် ❤️ SoulSpace ဖွင့်ကြည့်လိုက်နော်",
   },
   greet_accepted: {
     zh: "对方同意了，已交换账号 ❤️ 打开 SoulSpace 看看",
     en: "They accepted! Accounts exchanged ❤️ Open SoulSpace to see",
     // 缅语待 AB 校对
-    my: "တစ်ဖက်လူက လက်ခံပြီး အကောင့်လဲလှယ်ပြီးပါပြီ ❤️ SoulSpace ဖွင့်ကြည့်ပါ",
+    my: "တစ်ဖက်က လက်ခံလိုက်ပြီ၊ အကောင့်လဲပြီးပြီနော် ❤️ SoulSpace ဖွင့်ကြည့်လိုက်",
   },
   open_app_btn: {
     zh: "打开 SoulSpace",
     en: "Open SoulSpace",
     // 缅语待 AB 校对
-    my: "SoulSpace ဖွင့်ရန်",
+    my: "SoulSpace ဖွင့်မယ်",
   },
 };
 
@@ -147,6 +147,7 @@ const REPORT_REASONS = new Set([
 const AUDIO_MIME_TO_EXT = {
   "audio/mp4": "m4a",
   "audio/m4a": "m4a",
+  "audio/x-m4a": "m4a",
   "audio/webm": "webm",
   "audio/ogg": "ogg",
   "audio/mpeg": "mp3",
@@ -775,6 +776,7 @@ export function createGatewayHandler(deps) {
             tags: Array.isArray(u.tags) ? u.tags : [],
             voice_path: approved ? u.voice_path : null,
             voice_sec: approved ? u.voice_sec || 0 : 0,
+            voice_status: approved ? "approved" : "none",
             last_active_at: u.last_active_at,
           };
         });

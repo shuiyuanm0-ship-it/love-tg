@@ -16,6 +16,7 @@
   const ALLOWED_LANGS = ['my', 'zh', 'en'];
 
   function getCurrentLang() {
+    if (typeof window.ssGetLang === 'function') return window.ssGetLang();
     try {
       const raw = String(localStorage.getItem('ss_lang') || '').trim().toLowerCase();
       if (ALLOWED_LANGS.includes(raw)) return raw;
@@ -82,7 +83,11 @@
   ];
   const pickBg = id => BG_LIST[Math.abs(Number(id) || 0) % BG_LIST.length];
 
-  function showTgBanner(text) {
+  let _lastBannerSpec = null;
+
+  function showTgBanner(key, params) {
+    _lastBannerSpec = { key, params: params || null };
+    const text = t(key, params);
     const app = document.querySelector('.app'), views = document.querySelector('.views');
     if (app && views) {
       let tip = app.querySelector('.tg-banner');
@@ -93,65 +98,74 @@
       }
       tip.textContent = text;
     }
-    showToast(text);
+    showToast(key, params);
   }
 
-  const GUARD_REASON_TIPS = {
-    link: '暂不支持发送链接，消息已被拦截',
-    contact: '请勿发送外部联系方式，消息已被拦截',
-    phone: '请勿发送手机号或长数字，消息已被拦截',
-    banned: '消息包含违规词，无法发送'
+  window.ssRerenderBanner = function () {
+    if (!_lastBannerSpec) return;
+    const tip = document.querySelector('.app .tg-banner');
+    if (tip) tip.textContent = t(_lastBannerSpec.key, _lastBannerSpec.params);
   };
 
-  const ACTION_ERROR_FALLBACKS = {
-    get_me: '获取个人档案失败，请稍后重试',
-    save_profile: '档案同步失败，请稍后重试',
-    set_language: '语言偏好同步失败',
-    get_pool: '加载匹配池失败，请稍后重试',
-    send_greet: '爱心发送失败，请稍后重试',
-    list_greets: '爱心列表加载失败',
-    respond_greet: '操作失败，请稍后重试',
-    record_listen: '收听记录同步失败',
-    get_listens: '听众记录加载失败',
-    report: '举报提交失败，请稍后重试',
-    block: '拉黑同步失败，请稍后重试',
-    unblock: '取消拉黑失败，请稍后重试',
-    get_blocks: '拉黑名单加载失败',
-    create_voice_upload: '获取语音上传链接失败，请稍后重试',
-    create_avatar_upload: '获取头像上传链接失败，请稍后重试',
-    sign_voices: '语音播放链接获取失败'
+  const GUARD_REASON_KEYS = {
+    link: 'err.guard_link',
+    contact: 'err.guard_contact',
+    phone: 'err.guard_phone',
+    banned: 'err.guard_banned'
+  };
+
+  const ACTION_ERROR_KEYS = {
+    get_me: 'err.action_get_me',
+    save_profile: 'err.action_save_profile',
+    set_language: 'err.action_set_language',
+    get_pool: 'err.action_get_pool',
+    send_greet: 'err.action_send_greet',
+    list_greets: 'err.action_list_greets',
+    respond_greet: 'err.action_respond_greet',
+    record_listen: 'err.action_record_listen',
+    get_listens: 'err.action_get_listens',
+    report: 'err.action_report',
+    block: 'err.action_block',
+    unblock: 'err.action_unblock',
+    get_blocks: 'err.action_get_blocks',
+    create_voice_upload: 'err.action_create_voice_upload',
+    create_avatar_upload: 'err.action_create_avatar_upload',
+    sign_voices: 'err.action_sign_voices'
+  };
+
+  const CODE_ERROR_KEYS = {
+    unauthorized: 'err.code_unauthorized',
+    rate_limited: 'err.code_rate_limited',
+    account_banned: 'err.code_account_banned',
+    profile_required: 'err.code_profile_required',
+    blocked: 'err.code_blocked',
+    target_unavailable: 'err.code_target_unavailable',
+    invalid_audio_type: 'err.code_invalid_audio_type',
+    invalid_voice_path: 'err.code_invalid_voice_path',
+    invalid_image_type: 'err.code_invalid_image_type',
+    invalid_avatar_path: 'err.code_invalid_avatar_path',
+    invalid_content: 'err.code_invalid_content',
+    invalid_name: 'err.code_invalid_name',
+    invalid_city: 'err.code_invalid_city',
+    invalid_bio: 'err.code_invalid_bio',
+    invalid_tags: 'err.code_invalid_tags',
+    invalid_language: 'err.code_invalid_language',
+    invalid_reason: 'err.code_invalid_reason',
+    daily_greet_limit: 'err.code_daily_greet_limit',
+    already_greeted: 'err.code_already_greeted',
+    greet_not_found: 'err.code_greet_not_found',
+    greet_already_responded: 'err.code_greet_already_responded',
+    forbidden: 'err.code_forbidden'
   };
 
   function formatGatewayError(action, errorCode, reason) {
     if (errorCode === 'content_blocked') {
-      return (reason && GUARD_REASON_TIPS[reason]) || '消息包含不允许发送的内容，已被拦截';
+      return t((reason && GUARD_REASON_KEYS[reason]) || 'err.content_blocked');
     }
-    switch (errorCode) {
-      case 'unauthorized': return '登录验证失败，请关闭后重新打开';
-      case 'rate_limited': return '操作太频繁，请稍后再试';
-      case 'account_banned': return '账号已被限制使用';
-      case 'profile_required': return '请先完成个人资料设置';
-      case 'blocked': return '无法与对方互动';
-      case 'target_unavailable': return '对方当前不可用或已离开';
-      case 'invalid_audio_type': return '不支持的音频格式，请重新录制';
-      case 'invalid_voice_path': return '语音文件路径无效，请重新录制';
-      case 'invalid_image_type': return '不支持的图片格式，请重新选择';
-      case 'invalid_avatar_path': return '头像路径无效，请重新上传';
-      case 'invalid_content': return '消息内容长度不合法';
-      case 'invalid_name': return '昵称长度不合法（1~32字）';
-      case 'invalid_city': return '地区名称不合法';
-      case 'invalid_bio': return '简介过长（最多200字）';
-      case 'invalid_tags': return '兴趣标签格式有误（最多4个）';
-      case 'invalid_language': return '不支持的语言设置';
-      case 'invalid_reason': return '举报原因无效';
-      case 'daily_greet_limit': return '今日爱心次数已达上限（10次），明天再来吧';
-      case 'already_greeted': return '你已经向对方发送过爱心啦';
-      case 'greet_not_found': return '该爱心记录不存在';
-      case 'greet_already_responded': return '这条爱心已经处理过了';
-      case 'forbidden': return '无权执行该操作';
-      default:
-        return ACTION_ERROR_FALLBACKS[action] || '请求失败，请稍后重试';
+    if (errorCode && CODE_ERROR_KEYS[errorCode]) {
+      return t(CODE_ERROR_KEYS[errorCode]);
     }
+    return t(ACTION_ERROR_KEYS[action] || 'err.request_failed');
   }
 
   // 诊断码：所有登录失败分支都带可截图定位的原因码
@@ -163,7 +177,7 @@
   }
 
   function authFailBanner(res) {
-    showTgBanner('登录验证失败，请关闭后重新打开（' + diagCode(res) + '）');
+    showTgBanner('err.auth_failed_banner', { code: diagCode(res) });
   }
 
   function handleAuthExpired(res) {
@@ -237,7 +251,7 @@
         const reason = body && typeof body.reason === 'string' ? body.reason : undefined;
         const fail = { ok: false, error: errCode, reason, status: res.status };
         if (!options.silent) {
-          showToast(formatGatewayError(action, errCode, reason) + '（' + diagCode(fail) + '）');
+          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason), code: diagCode(fail) });
         }
         return fail;
       }
@@ -246,7 +260,7 @@
     } catch (e) {
       const errCode = (e && e.name === 'AbortError') ? 'timeout' : 'network_error';
       if (!options.silent) {
-        showToast(formatGatewayError(action, errCode) + '（' + errCode + '）');
+        showToast('err.with_code', { msg: formatGatewayError(action, errCode), code: errCode });
       }
       return { ok: false, error: errCode, status: 0 };
     } finally {
@@ -300,11 +314,12 @@
     const toSign = [];
     const seen = new Set();
 
+    const force = !!(opts && opts.force);
     paths.forEach(p => {
       const rel = resolveVoicePath(p);
       if (!rel || !VOICE_PATH_RE.test(rel) || seen.has(rel)) return;
       seen.add(rel);
-      const cached = voiceSignCache.get(rel);
+      const cached = !force && voiceSignCache.get(rel);
       if (cached && cached.exp > now + 60000) {
         result.set(rel, cached.url);
       } else {
@@ -333,12 +348,13 @@
     return result;
   }
 
-  async function signVoice(path) {
+  async function signVoice(path, opts) {
     const rel = resolveVoicePath(path);
     if (!rel) return null;
-    const map = await signVoicesBatch([rel]);
+    const map = await signVoicesBatch([rel], opts);
     return map.get(rel) || null;
   }
+  window.ssSignVoice = signVoice;
 
   // 拉黑名单（内存 Set + localStorage 持久化）
   const blockedIds = new Set();
@@ -532,10 +548,10 @@
 
   window.ssUploadAvatar = async function(blob, localPreviewUrl) {
     if (!isAuthed) {
-      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      showToast('tg.open_in_tg');
       return { ok: false };
     }
-    showToast('正在上传头像...');
+    showToast('avatar.uploading');
     const upRes = await callGateway('create_avatar_upload', { mime: 'image/jpeg', ext: 'jpg' });
     if (!upRes.ok || !upRes.data || !upRes.data.signedUrl || !upRes.data.path) {
       return { ok: false };
@@ -547,11 +563,11 @@
         body: blob
       });
       if (!putRes.ok) {
-        showToast('头像上传失败，请稍后重试');
+        showToast('avatar.upload_failed');
         return { ok: false };
       }
     } catch (e) {
-      showToast('头像上传失败，请稍后重试');
+      showToast('avatar.upload_failed');
       return { ok: false };
     }
     state.profile.avatarPath = upRes.data.path;
@@ -560,7 +576,7 @@
     const saved = await syncProfile({ avatarPath: upRes.data.path });
     if (!saved) return { ok: false };
     haptic('success');
-    showToast('头像已上传，审核通过后他人可见');
+    showToast('avatar.uploaded_toast');
     return { ok: true, data: saved };
   };
 
@@ -651,14 +667,12 @@
           ? (signedMap.get(vPath) || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
           : null;
         const soulObj = {
-          id: sid, tgId: tid, name: u.name || ('灵魂 ' + String(tid).slice(-4)), gender: u.gender,
+          id: sid, tgId: tid, name: u.name || t('common.soul_num', { num: String(tid).slice(-4) }), gender: u.gender,
           avatar: u.avatar || '🦊', avatarUrl: u.avatar_url || null, bg: pickBg(tid),
           planet: u.mood || '同频灵魂', city: u.city || '仰光',
           sec: u.voice_sec || 6, voiceUrl: signedVoice, voicePath: vPath,
           voiceStatus: u.voice_status || null,
-          voiceText: u.bio ? `“${u.bio}”` : '“点上方语音条听听我的声音吧。”',
-          quote: u.bio || '随缘找个同频的人聊聊天。',
-          ice: ['刚听完你的声音，聊聊今天发生了什么？', '嗨，看到你在线，随便聊聊？', '声音很舒服，交个朋友吗？']
+          bio: u.bio || ''
         };
         let target;
         if (existing) {
@@ -688,8 +702,19 @@
             if (soul.avatar && g.peer.avatar !== soul.avatar) { g.peer.avatar = soul.avatar; stateChanged = true; }
             if (soul.avatarUrl !== undefined && g.peer.avatar_url !== soul.avatarUrl) { g.peer.avatar_url = soul.avatarUrl; stateChanged = true; }
             if (soul.city && g.peer.city !== soul.city) { g.peer.city = soul.city; stateChanged = true; }
+            if (soul.voicePath && g.peer.voice_path !== soul.voicePath) { g.peer.voice_path = soul.voicePath; stateChanged = true; }
+            if (soul.voicePath && soul.sec && g.peer.voice_sec !== soul.sec) { g.peer.voice_sec = soul.sec; stateChanged = true; }
           });
         });
+      }
+      if (activeSoul && activeSoul.tgId) {
+        const cur = byTgId.get(Number(activeSoul.tgId));
+        if (cur) {
+          activeSoul.voicePath = cur.voicePath;
+          activeSoul.voiceUrl = cur.voiceUrl;
+          activeSoul.sec = cur.sec;
+          activeSoul.voiceStatus = cur.voiceStatus;
+        }
       }
       if (Array.isArray(state.heardBy)) {
         state.heardBy.forEach(h => {
@@ -733,7 +758,7 @@
           listenFailStreak += 1;
           if (listenFailStreak >= POLL_FAIL_ALERT_THRESHOLD && !listenFailNotified) {
             listenFailNotified = true;
-            showToast('网络连接不稳定，听众刷新暂时中断');
+            showToast('err.listen_poll_paused');
           }
         }
         return;
@@ -754,7 +779,7 @@
         }));
 
       if (isPoll && lastListenCount !== null && list.length > lastListenCount) {
-        showToast('有人刚刚听了你的声音名片');
+        showToast('voice.someone_heard');
       }
       lastListenCount = list.length;
 
@@ -788,7 +813,7 @@
           greetFailStreak += 1;
           if (greetFailStreak >= POLL_FAIL_ALERT_THRESHOLD && !greetFailNotified) {
             greetFailNotified = true;
-            showToast('网络连接不稳定，爱心刷新暂时中断');
+            showToast('err.greet_poll_paused');
           }
         }
         return;
@@ -817,9 +842,9 @@
           }
         }
         if (hasNewExchanged) {
-          showToast('对方同意了你的爱心，已交换账号 🎉');
+          showToast('greet.new_exchanged_toast');
         } else if (hasNewReceived) {
-          showToast('收到一颗新的爱心 ❤️');
+          showToast('greet.new_received_toast');
         }
       }
 
@@ -841,7 +866,7 @@
 
   window.ssSendGreet = async function(soul) {
     if (!isAuthed || !soul || !soul.tgId) {
-      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      showToast('tg.open_in_tg');
       return false;
     }
     const res = await callGateway('send_greet', { target_tg_id: Number(soul.tgId) }, { silent: true });
@@ -849,19 +874,19 @@
       if (res.error === 'daily_greet_limit' || res.error === 'already_greeted') {
         showToast(formatGatewayError('send_greet', res.error, res.reason));
       } else {
-        showToast(formatGatewayError('send_greet', res.error, res.reason) + '（' + diagCode(res) + '）');
+        showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
       }
       return false;
     }
     haptic('success');
-    showToast('已发送爱心，等待对方同意');
+    showToast('greet.sent_toast');
     await refreshGreets(false);
     return true;
   };
 
   window.ssRespondGreet = async function(greetId, decision) {
     if (!isAuthed) {
-      showToast('请在 Telegram 里打开 SoulSpace 才能使用完整功能');
+      showToast('tg.open_in_tg');
       return false;
     }
     const gid = Number(greetId);
@@ -872,12 +897,12 @@
       selfAcceptedGreetIds.add(gid);
       const uname = res.data && typeof res.data.tg_username === 'string' ? res.data.tg_username.trim() : '';
       if (uname) {
-        showToast('已同意并交换账号');
+        showToast('greet.accepted_toast');
       } else {
-        showToast('已同意爱心，对方暂未设置 Telegram 用户名');
+        showToast('greet.accepted_no_username_toast');
       }
     } else {
-      showToast('已拒绝该爱心');
+      showToast('greet.declined_toast');
     }
     await refreshGreets(false);
     return true;
@@ -968,16 +993,33 @@
   window.setMood = function(i) { _setMood(i); syncProfile(); };
 
   window.toggleSoulVoice = async function() {
-    const el = document.getElementById('soulVP'), cap = document.getElementById('soulVC');
+    const el = document.getElementById('soulVP');
     if (!activeSoul || !el) return;
+    if (!activeSoul.voicePath && !activeSoul.voiceUrl) {
+      showToast('voice.no_voice');
+      return;
+    }
     let url = activeSoul.voiceUrl || null;
     if (!url && activeSoul.voicePath && isAuthed) {
-      url = await signVoice(activeSoul.voicePath);
+      url = await signVoice(activeSoul.voicePath, { notifyError: false });
       if (url) activeSoul.voiceUrl = url;
     }
-    playVoice('s_' + activeSoul.id, el, activeSoul.sec, cap, url);
-    if (!isAuthed || !activeSoul.tgId) return;
-    callGateway('record_listen', { target_tg_id: Number(activeSoul.tgId) });
+    if (!url) {
+      showToast('err.with_code', { msg: t('voice.play_failed'), code: 'sign_failed' });
+      return;
+    }
+    const targetSoul = activeSoul;
+    const started = playVoice('s_' + targetSoul.id, el, targetSoul.sec, null, url, {
+      voicePath: targetSoul.voicePath,
+      resign: async () => {
+        if (!targetSoul.voicePath || !isAuthed) return null;
+        const fresh = await signVoice(targetSoul.voicePath, { force: true, notifyError: false });
+        if (fresh) targetSoul.voiceUrl = fresh;
+        return fresh;
+      }
+    });
+    if (!started || !isAuthed || !targetSoul.tgId) return;
+    callGateway('record_listen', { target_tg_id: Number(targetSoul.tgId) });
   };
 
   const _submitReport = window.submitReport;
@@ -997,8 +1039,8 @@
     haptic('medium');
     if (isRec) return stopMyRecord();
     stopAll();
-    if (!window.MediaRecorder) return showToast('当前环境暂不支持录音，请换浏览器或在 Telegram 里打开');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showToast('当前环境暂不支持录音');
+    if (!window.MediaRecorder) return showToast('voice.rec_unsupported_env');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showToast('voice.rec_unsupported');
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
@@ -1016,20 +1058,20 @@
         stream.getTracks().forEach(t => t.stop());
         if (!chunks.length) return;
         const actualMime = rec.mimeType || mime || 'audio/webm';
-        const cleanMime = actualMime.split(';')[0].trim().toLowerCase() || 'audio/webm';
-        const uploadMime = AUDIO_MIME_TO_EXT[cleanMime] ? cleanMime : 'audio/webm';
+        const normMime = (typeof normalizeAudioMime === 'function' ? normalizeAudioMime(actualMime) : '') || actualMime.split(';')[0].trim().toLowerCase() || 'audio/webm';
+        const uploadMime = AUDIO_MIME_TO_EXT[normMime] ? normMime : 'audio/webm';
         const uploadExt = AUDIO_MIME_TO_EXT[uploadMime];
         const blob = new Blob(chunks, { type: uploadMime });
         if (myUrl && myUrl.startsWith('blob:')) URL.revokeObjectURL(myUrl);
         myUrl = URL.createObjectURL(blob);
         myDur = Math.max(1, Math.round((Date.now() - recTs) / 1000));
         document.getElementById('myVoiceTime').textContent = fmt(myDur);
-        document.getElementById('recBtn').textContent = '重新录制';
+        document.getElementById('recBtn').textContent = t('me.rec_rerecord');
         if (!isAuthed) {
-          showToast('录制完成，点击语音条试听');
+          showToast('voice.rec_done');
           return;
         }
-        showToast('正在上传声音到云端...');
+        showToast('voice.uploading');
         const upRes = await callGateway('create_voice_upload', { mime: uploadMime, ext: uploadExt });
         if (!upRes.ok || !upRes.data || !upRes.data.signedUrl || !upRes.data.path) {
           return;
@@ -1041,17 +1083,17 @@
             body: blob
           });
           if (!putRes.ok) {
-            showToast('本地已录制，云端上传失败');
+            showToast('voice.upload_failed_local');
             return;
           }
           cloudVoiceUrl = upRes.data.path;
           try { localStorage.setItem('ss_voice_url', upRes.data.path); } catch (e) {}
           const saved = await syncProfile();
           if (saved) {
-            showToast('声音名片已同步云端');
+            showToast('voice.synced');
           }
         } catch (e) {
-          showToast('本地已录制，云端上传失败');
+          showToast('voice.upload_failed_local');
         }
       };
       try {
@@ -1062,7 +1104,7 @@
       } catch (e) { analyser = null; }
       recTs = Date.now(); rec.start(); isRec = true;
       const pl = document.getElementById('myVoicePlayer'), btn = document.getElementById('recBtn'), st = document.getElementById('recStatus');
-      pl.classList.add('recording'); st.classList.add('show'); btn.textContent = '停止录制'; btn.classList.add('rec-on');
+      pl.classList.add('recording'); st.classList.add('show'); btn.textContent = t('me.rec_stop'); btn.classList.add('rec-on');
       document.getElementById('myVoiceIcon').innerHTML = STOP_SQ;
       const bars = [...document.querySelectorAll('#myWaveTrack .w-bar')], freq = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
       recTick = setInterval(() => {
@@ -1076,13 +1118,13 @@
         });
         if (sec >= 15) stopMyRecord();
       }, 85);
-    } catch (e) { if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; } showToast('请允许麦克风权限后再录制'); }
+    } catch (e) { if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; } showToast('voice.mic_denied'); }
   };
 
   // 启动验活流程：无 initData -> 降级预览；有 initData -> get_me 验活（返回 null 也算鉴权成功）
   (async function bootstrap() {
     if (!initData) {
-      showTgBanner('请在 Telegram 里打开 SoulSpace 才能使用完整功能（missing_init_data）');
+      showTgBanner('tg.open_in_tg_banner', { code: 'missing_init_data' });
       return;
     }
     const res = await callGateway('get_me', {}, { allowUnauthed: true, silent: true });
