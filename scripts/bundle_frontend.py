@@ -3,7 +3,7 @@
 
 保留 telegram-web-app.js 与 Google Fonts 外链不动；
 内联 style1.css/style2.css 与 lang/guard/app1/app2/app3/db.js，
-确保 rawcdn.githack.com 单请求即可加载完整前端。
+确保单请求即可加载完整前端（GitHub Pages / 未来 Cloudflare Pages）。
 """
 import re
 from pathlib import Path

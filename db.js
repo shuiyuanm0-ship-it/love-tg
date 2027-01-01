@@ -915,12 +915,25 @@
   function enrichGreetPeer(g) {
     if (!g || !g.peer) return g;
     const pid = Number(g.peer.tg_id);
+    const poolSoul = SOULS.find(s => s && Number(s.tgId) === pid);
+    const peer = {
+      ...g.peer,
+      bg: pickBg(pid)
+    };
+    if (poolSoul) {
+      if (poolSoul.name) peer.name = poolSoul.name;
+      if (poolSoul.avatar) peer.avatar = poolSoul.avatar;
+      if (poolSoul.avatarUrl !== undefined) peer.avatar_url = poolSoul.avatarUrl;
+      if (poolSoul.city) peer.city = poolSoul.city;
+      if (poolSoul.planet) peer.mood = poolSoul.planet;
+      if (poolSoul.bio !== undefined) peer.bio = poolSoul.bio;
+      const vp = poolSoul.voicePath || null;
+      peer.voice_path = vp;
+      peer.voice_sec = vp ? (poolSoul.sec || 0) : 0;
+    }
     return {
       ...g,
-      peer: {
-        ...g.peer,
-        bg: pickBg(pid)
-      }
+      peer
     };
   }
 
@@ -982,16 +995,19 @@
       };
       if (activeSoul && activeSoul.tgId) {
         const tid = Number(activeSoul.tgId);
-        const allG = [...received, ...sent, ...exchanged];
-        const hit = allG.find(g => g && g.peer && Number(g.peer.tg_id) === tid);
-        if (hit && hit.peer) {
-          if (hit.peer.name) activeSoul.name = hit.peer.name;
-          if (hit.peer.avatar) activeSoul.avatar = hit.peer.avatar;
-          if (hit.peer.avatar_url !== undefined) activeSoul.avatarUrl = hit.peer.avatar_url;
-          if (hit.peer.city) activeSoul.city = hit.peer.city;
-          if (hit.peer.mood) activeSoul.planet = hit.peer.mood;
-          if (hit.peer.bio !== undefined) activeSoul.bio = hit.peer.bio;
-          if (typeof window.ssSyncOpenCard === 'function') window.ssSyncOpenCard(activeSoul);
+        const inPool = SOULS.some(s => s && Number(s.tgId) === tid);
+        if (!inPool) {
+          const allG = [...received, ...sent, ...exchanged];
+          const hit = allG.find(g => g && g.peer && Number(g.peer.tg_id) === tid);
+          if (hit && hit.peer) {
+            if (hit.peer.name) activeSoul.name = hit.peer.name;
+            if (hit.peer.avatar) activeSoul.avatar = hit.peer.avatar;
+            if (hit.peer.avatar_url !== undefined) activeSoul.avatarUrl = hit.peer.avatar_url;
+            if (hit.peer.city) activeSoul.city = hit.peer.city;
+            if (hit.peer.mood) activeSoul.planet = hit.peer.mood;
+            if (hit.peer.bio !== undefined) activeSoul.bio = hit.peer.bio;
+            if (typeof window.ssSyncOpenCard === 'function') window.ssSyncOpenCard(activeSoul);
+          }
         }
       }
       save(); renderSignals(); renderMe();

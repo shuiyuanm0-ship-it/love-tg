@@ -3,6 +3,7 @@ import { guardMessage } from "./guard-core.js";
 
 export const ALLOWED_ORIGIN = "https://shuiyuanm0-ship-it.github.io";
 export const ALLOWED_ORIGINS = [
+  "https://yinthan.pages.dev",
   ALLOWED_ORIGIN,
   "https://rawcdn.githack.com",
 ];
@@ -17,7 +18,9 @@ export const DAILY_GREET_LIMIT = 10;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
-export const MINI_APP_URL = "https://rawcdn.githack.com/shuiyuanm0-ship-it/love-tg/2f10e23ef32b51fd9a90e6db5006a7075cd53176/start.html";
+// 主入口：Cloudflare Pages 单文件版（/start 无重定向；start.html 会 308 到 /start）。
+// GitHub Pages 保留备份（缅甸偶发 ERR_CONNECTION_CLOSED）；rawcdn.githack 有中间页禁用。
+export const MINI_APP_URL = "https://yinthan.pages.dev/start";
 export const EXPECTED_BOT_USERNAME = "YinThanBot";
 export const NOTIFY_TIMEOUT_MS = 3000;
 

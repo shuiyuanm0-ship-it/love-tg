@@ -4,8 +4,9 @@
 托管说明：
   - Supabase Edge Function 与 Storage 公开桶强制 Content-Type:text/plain + CSP sandbox，无法渲染 HTML；
   - GitHub Pages 在缅甸/代理环境偶发 ERR_CONNECTION_CLOSED；
-  - 因此前端打包为单文件 HTML，主入口改托管于 rawcdn.githack.com（由 gateway-core.js MINI_APP_URL 定义），
-    GitHub Pages 保留作为同步备份。
+  - 前端打包为单文件 HTML（弱网少断），主入口托管于 Cloudflare Pages yinthan.pages.dev/start，GitHub Pages 备份
+    （由 gateway-core.js MINI_APP_URL 定义）。
+  - rawcdn.githack.com 有 "One more step" 中间页，禁止用作入口；长期迁 Cloudflare Pages。
 
 每次部署网关或前端后、喊 AB 真机测试前，必须跑通本脚本（全绿才算部署完成）。
 覆盖真机踩过的坑：
@@ -13,7 +14,7 @@
   2. diag 深检：bot 身份 / env 注入 / service client 查库 / get_me 列形 / storage bucket / 已脱敏
      （坑：Management API 建表不自动给 service_role 授权，get_me 500）
   3. soul_* 表 service_role 授权齐全 + storage 私有桶核对
-  4. 假 initData（Origin=rawcdn.githack.com）必须 401（CORS 放行新 origin 且验签拒绝）
+  4. 假 initData（Origin=github.io）必须 401（CORS 放行入口 origin 且验签拒绝）
   5. 前端版本号核对：本地 index.html 的 app-version meta 与线上主入口 ENTRY
      （200 + text/html + 含 YinThan 与版本号）及 Pages 备份一致
   6. 机器人菜单按钮 URL：经 mod_bot_setup 回读 getChatMenuButton，
@@ -162,11 +163,13 @@ def check_fake_initdata():
                     + "0" * 64,
         "action": "get_me", "payload": {},
     }).encode()
-    status, _headers, _body = http(GATEWAY, data=payload, headers={
-        "Content-Type": "application/json",
-        "Origin": "https://rawcdn.githack.com",
-    })
-    check("假 initData 被拒（rawcdn Origin）", status == 401, f"HTTP {status}")
+    for origin in ("https://yinthan.pages.dev",
+                   "https://shuiyuanm0-ship-it.github.io"):
+        status, _headers, _body = http(GATEWAY, data=payload, headers={
+            "Content-Type": "application/json",
+            "Origin": origin,
+        })
+        check(f"假 initData 被拒（{origin} Origin）", status == 401, f"HTTP {status}")
 
 
 def check_pages_version():
