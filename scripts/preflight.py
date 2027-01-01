@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SoulSpace 部署前/后一键自检（2027-01-01 真机坑固化）。
+"""YinThan 部署前/后一键自检（2027-01-01 真机坑固化）。
 
 每次部署网关或前端后、喊 AB 真机测试前，必须跑通本脚本（全绿才算部署完成）。
 覆盖真机踩过的坑：
@@ -30,7 +30,7 @@ REF = "qwccxhjmltkvpbhimhkr"
 GATEWAY = f"https://{REF}.supabase.co/functions/v1/telegram-api"
 PAGES = "https://shuiyuanm0-ship-it.github.io/love-tg"
 ENTRY = f"{PAGES}/start.html"
-BOT_USERNAME = "love_match_2026_bot"
+BOT_USERNAME = "YinThanBot"
 TABLES = ["soul_profiles", "soul_signals", "soul_voice_listens",
           "soul_reports", "soul_blocks", "soul_greets"]
 NEED_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
@@ -160,8 +160,44 @@ def check_pages_version():
 
 def check_menu_button():
     sys.path.insert(0, str(HOME / "workspace/custom-connectors/custom.telegram-bot/bin"))
-    from telegram_bot import call
-    res = call("getChatMenuButton")
+    try:
+        from telegram_bot import call
+    except Exception as e:
+        check("Bot 凭据 getMe", False, f"导入 telegram_bot 失败: {e}")
+        check("菜单按钮 URL", False,
+              "凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置")
+        return
+
+    try:
+        me = call("getMe")
+        username = (
+            ((me.get("result") or {}).get("username") or "")
+            if isinstance(me, dict)
+            else ""
+        )
+        check("Bot 凭据 getMe", username == BOT_USERNAME,
+              username if username == BOT_USERNAME
+              else f"期望 {BOT_USERNAME}，实际 {username or str(me)[:120]}")
+    except Exception as e:
+        check("Bot 凭据 getMe", False, f"getMe 异常: {e}")
+
+    try:
+        res = call("getChatMenuButton")
+    except Exception as e:
+        check("菜单按钮 URL", False,
+              f"getChatMenuButton 异常（凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置）: {e}")
+        return
+
+    if not isinstance(res, dict) or not res.get("ok"):
+        err_code = res.get("error_code") if isinstance(res, dict) else None
+        if err_code == 404 or "404" in str(res):
+            check("菜单按钮 URL", False,
+                  "404（凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置）")
+        else:
+            check("菜单按钮 URL", False,
+                  f"凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置；返回: {str(res)[:120]}")
+        return
+
     url = ((res.get("result") or {}).get("web_app") or {}).get("url", "")
     check("菜单按钮 URL", url == ENTRY, url or str(res)[:120])
 

@@ -1,18 +1,18 @@
 /**
- * SoulSpace Bot 通知 Edge Function 骨架（notify）
+ * YinThan Bot 通知 Edge Function 骨架（notify）
  *
  * 【状态】本阶段不部署（仅代码骨架，供后续阶段接入）。
  *
  * 【部署前置条件】
  *   1. 配置 Supabase Secrets（切勿写入代码仓库）：
- *        - TELEGRAM_BOT_TOKEN：@love_match_2026_bot 的 Bot Token
+ *        - TELEGRAM_BOT_TOKEN：@YinThanBot 的 Bot Token
  *        - NOTIFY_WEBHOOK_SECRET：高熵随机字符串，用于校验内部 Webhook 调用方
  *   2. 网关配置：在 supabase/config.toml 中为 notify 设置 verify_jwt = false
  *      （或部署时加 --no-verify-jwt），因调用方为 DB Webhook / 内部服务，
  *      使用请求头 x-webhook-secret 鉴权而非用户 JWT。
  *   3. 配置触发器：在 Supabase Dashboard 建立 Database Webhook（或启用 pg_net 触发器），
  *      监听 voice_listens / signals 的 INSERT 事件，并携带 x-webhook-secret 请求头。
- *   4. 用户前提：目标用户须先向 @love_match_2026_bot 发送过 /start，
+ *   4. 用户前提：目标用户须先向 @YinThanBot 发送过 /start，
  *      否则 Telegram Bot API 会拒绝主动私聊（403 Forbidden）。
  *   5. 限频未实现：正式启用前须补齐防骚扰限频逻辑（同一接收者每小时最多 1 条聚合通知），
  *      避免高频推送导致用户屏蔽 Bot。

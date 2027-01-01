@@ -92,7 +92,7 @@
     'onboard.sub': { zh: '选好你的性别与想认识的对象，进入后将严格只为你推荐符合条件的人', en: 'Choose your gender and who you want to meet. We will strictly match your preference.', my: 'ကိုယ့်ကျား/မ နဲ့ တွေ့ချင်တဲ့သူ ရွေးထားနော်၊ ရွေးထားတဲ့အတိုင်းပဲ ပြပေးမယ်' },
     'onboard.step1': { zh: '1. 我是', en: '1. I am', my: '၁။ ကိုယ်က' },
     'onboard.step2': { zh: '2. 我想匹配', en: '2. Match me with', my: '၂။ တွေ့ချင်တာ' },
-    'onboard.confirm': { zh: '确认并进入 SoulSpace', en: 'Confirm & Enter SoulSpace', my: 'SoulSpace ထဲ ဝင်မယ်' },
+    'onboard.confirm': { zh: '确认并进入 YinThan', en: 'Confirm & Enter YinThan', my: 'YinThan ထဲ ဝင်မယ်' },
     'onboard.pick_both': { zh: '请先选择你的性别和想匹配的对象', en: 'Please select both your gender and match preference', my: 'နှစ်ခုလုံး အရင်ရွေးပေးနော်' },
     'onboard.saved_toast': { zh: '已设置：{gender} · {target}', en: 'Saved: {gender} · {target}', my: 'ရွေးပြီးပြီ - {gender} · {target}' },
 
@@ -156,7 +156,7 @@
     'me.stat_heard': { zh: '被听声音', en: 'Heard', my: 'နားထောင်သူ' },
     'me.stat_hearts': { zh: '收到爱心', en: 'Hearts', my: 'ရတဲ့အသည်း' },
     'me.stat_exchanged': { zh: '已交换', en: 'Exchanged', my: 'လဲပြီးသား' },
-    'me.bot_start_tip': { zh: '先给机器人 @love_match_2026_bot 发个 /start，才能收到爱心提醒', en: 'Send /start to @love_match_2026_bot first to receive heart alerts', my: 'အသည်းဝင်ရင် သိရအောင် Telegram Bot ထဲ /start အရင်နှိပ်ထားနော်' },
+    'me.bot_start_tip': { zh: '先给机器人 @YinThanBot 发个 /start，才能收到爱心提醒', en: 'Send /start to @YinThanBot first to receive heart alerts', my: 'အသည်းဝင်ရင် သိရအောင် Telegram Bot ထဲ /start အရင်နှိပ်ထားနော်' },
     'me.voice_card_title': { zh: '我的声音名片', en: 'My Voice Card', my: 'My Voice Card' }, // AB校对
     'me.recording': { zh: '正在录音', en: 'Recording', my: 'Recording' }, // AB校对
     'me.rec_start': { zh: '录制一段', en: 'Record', my: 'အသံသွင်းမယ်' },
@@ -256,8 +256,8 @@
     },
 
     // Telegram 环境与错误横幅/网关错误（db.js）
-    'tg.open_in_tg': { zh: '请在 Telegram 里打开 SoulSpace 才能使用完整功能', en: 'Please open SoulSpace in Telegram for full features', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ SoulSpace ဖွင့်ပေးနော်' },
-    'tg.open_in_tg_banner': { zh: '请在 Telegram 里打开 SoulSpace 才能使用完整功能（{code}）', en: 'Please open SoulSpace in Telegram for full features ({code})', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ SoulSpace ဖွင့်ပေးနော် ({code})' },
+    'tg.open_in_tg': { zh: '请在 Telegram 里打开 YinThan 才能使用完整功能', en: 'Please open YinThan in Telegram for full features', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ YinThan ဖွင့်ပေးနော်' },
+    'tg.open_in_tg_banner': { zh: '请在 Telegram 里打开 YinThan 才能使用完整功能（{code}）', en: 'Please open YinThan in Telegram for full features ({code})', my: 'အစုံသုံးချင်ရင် Telegram ထဲကနေ YinThan ဖွင့်ပေးနော် ({code})' },
     'err.with_code': { zh: '{msg}（{code}）', en: '{msg} ({code})', my: '{msg} ({code})' },
     'err.auth_failed_banner': { zh: '登录验证失败，请关闭后重新打开（{code}）', en: 'Authentication failed. Please close and reopen ({code})', my: 'ဝင်မရဘူးဖြစ်နေတယ်၊ ပိတ်ပြီး ပြန်ဖွင့်ကြည့်နော် ({code})' },
     'err.guard_link': { zh: '暂不支持发送链接，消息已被拦截', en: 'Links are not allowed. Message blocked.', my: 'Link တွေ ပို့မရလို့ တားထားတယ်နော်' },
@@ -420,8 +420,9 @@
 
   // 缅语允许年轻人常用的英文潮词/产品术语白名单（仍拦截误粘贴的未译英文句）
   const MY_EN_WHITELIST = new Set([
-    'SoulSpace', 'Telegram', 'Bot', 'start',
+    'YinThan', 'Telegram', 'Bot', 'start',
     'Planet', 'Signals', 'Me', 'Mood', 'Soul', 'Match', 'Traveler', 'Mystery',
+    'Pause', 'Matching',
     'Voice', 'Blind', 'Box', 'Card', 'My', 'Try', 'One', 'Again', 'Next', 'No',
     'Online', 'Chat', 'Profile', 'Edit', 'Photo', 'Emoji', 'Avatar', 'Bio', 'Tag',
     'Report', 'Block', 'Unblock', 'Spam', 'Scam', 'Cancel', 'OK',

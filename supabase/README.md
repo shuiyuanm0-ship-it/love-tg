@@ -1,8 +1,8 @@
-# SoulSpace Supabase 后端说明（Edge Function 网关模式）
+# YinThan Supabase 后端说明（Edge Function 网关模式）
 
 ## 架构概览
 
-SoulSpace 后端采用 **Edge Function 单端点网关模式**（`telegram-api`）：
+YinThan 后端采用 **Edge Function 单端点网关模式**（`telegram-api`）：
 
 - 前端不再直连 PostgREST，也不再使用自签 JWT。
 - 前端所有业务请求统一发送至 `POST /functions/v1/telegram-api`，请求体携带 `{ initData, action, payload }`。
@@ -29,7 +29,7 @@ SoulSpace 后端采用 **Edge Function 单端点网关模式**（`telegram-api`�
 
 | Secret 名称 | 是否手动配置 | 说明 |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | **是** | `@love_match_2026_bot` 的 Bot Token（向 `@BotFather` 获取，切勿写入代码仓库）。 |
+| `TELEGRAM_BOT_TOKEN` | **是** | `@YinThanBot` 的 Bot Token（向 `@BotFather` 获取，切勿写入代码仓库）。 |
 | `SUPABASE_URL` | 自动注入 | Supabase Edge Function 运行时自动提供，无需手动设置。 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 自动注入 | Supabase Edge Function 运行时自动提供，无需手动设置。 |
 

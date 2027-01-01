@@ -1,4 +1,4 @@
-// SoulSpace Edge Function 网关核心逻辑（纯 JS，依赖注入 db/storage/verifyInitData/now，便于 Node mock 单测）
+// YinThan Edge Function 网关核心逻辑（纯 JS，依赖注入 db/storage/verifyInitData/now，便于 Node mock 单测）
 import { guardMessage } from "./guard-core.js";
 
 export const ALLOWED_ORIGIN = "https://shuiyuanm0-ship-it.github.io";
@@ -13,27 +13,46 @@ export const DAILY_GREET_LIMIT = 10;
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
 export const MINI_APP_URL = "https://shuiyuanm0-ship-it.github.io/love-tg/start.html";
+export const EXPECTED_BOT_USERNAME = "YinThanBot";
 export const NOTIFY_TIMEOUT_MS = 3000;
+
+export const BOT_SETUP_COPY = {
+  my: {
+    description:
+      "YinThan — နားထောင်ကြည့်၊ ရင်ခုန်ရင် အသည်းပို့လိုက် ❤️ အသံနဲ့ စတွေ့တဲ့နေရာ။ 18+",
+    short_description: "အသံနဲ့ စတွေ့မယ် ❤️ 18+",
+  },
+  zh: {
+    description:
+      "YinThan 心声 — 先听声音，心动再发爱心 ❤️ 同意后交换账号。18+",
+    short_description: "先听声音，心动发爱心 ❤️ 18+",
+  },
+  en: {
+    description:
+      "YinThan — hear the voice first, send a heart if it clicks ❤️ Exchange accounts only after both agree. 18+",
+    short_description: "Hear first, heart if it clicks ❤️ 18+",
+  },
+};
 
 // 机器人通知三语文案（与前端默认语言保持一致，无档案或无值默认回退 my；缅语待 AB 校对）
 export const GREET_NOTIFY_COPY = {
   greet_received: {
-    zh: "有人喜欢你的声音 ❤️ 打开 SoulSpace 看看",
-    en: "Someone likes your voice ❤️ Open SoulSpace to see",
+    zh: "有人喜欢你的声音 ❤️ 打开 YinThan 看看",
+    en: "Someone likes your voice ❤️ Open YinThan to see",
     // 缅语待 AB 校对
-    my: "တစ်ယောက်ယောက်က မင်းအသံကို သဘောကျနေတယ် ❤️ SoulSpace ဖွင့်ကြည့်လိုက်နော်",
+    my: "တစ်ယောက်ယောက်က မင်းအသံကို သဘောကျနေတယ် ❤️ YinThan ဖွင့်ကြည့်လိုက်နော်",
   },
   greet_accepted: {
-    zh: "对方同意了，已交换账号 ❤️ 打开 SoulSpace 看看",
-    en: "They accepted! Accounts exchanged ❤️ Open SoulSpace to see",
+    zh: "对方同意了，已交换账号 ❤️ 打开 YinThan 看看",
+    en: "They accepted! Accounts exchanged ❤️ Open YinThan to see",
     // 缅语待 AB 校对
-    my: "တစ်ဖက်က လက်ခံလိုက်ပြီ၊ အကောင့်လဲပြီးပြီနော် ❤️ SoulSpace ဖွင့်ကြည့်လိုက်",
+    my: "တစ်ဖက်က လက်ခံလိုက်ပြီ၊ အကောင့်လဲပြီးပြီနော် ❤️ YinThan ဖွင့်ကြည့်လိုက်",
   },
   open_app_btn: {
-    zh: "打开 SoulSpace",
-    en: "Open SoulSpace",
+    zh: "打开 YinThan",
+    en: "Open YinThan",
     // 缅语待 AB 校对
-    my: "SoulSpace ဖွင့်မယ်",
+    my: "YinThan ဖွင့်မယ်",
   },
 };
 
@@ -2021,6 +2040,152 @@ export function createGatewayHandler(deps) {
           path: parsedPath.path,
           verdict,
           reason: cleanReason,
+        });
+      }
+
+      case "mod_bot_setup": {
+        const token = typeof botToken === "string" ? botToken.trim() : "";
+        if (!token || typeof fetchImpl !== "function") {
+          return errResult("bot_not_configured", 500);
+        }
+
+        const callTgApi = async (method, bodyObj) => {
+          try {
+            const resp = await fetchImpl(
+              `https://api.telegram.org/bot${token}/${method}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(bodyObj || {}),
+              },
+            );
+            const status =
+              resp && typeof resp.status === "number" ? resp.status : 0;
+            let data = null;
+            try {
+              if (resp && typeof resp.json === "function") {
+                data = await resp.json();
+              }
+            } catch {
+              data = null;
+            }
+            const apiOk = Boolean(resp && resp.ok && data && data.ok === true);
+            return { ok: apiOk, status, data };
+          } catch {
+            return { ok: false, status: 0, data: null };
+          }
+        };
+
+        const steps = [];
+
+        const meRes = await callTgApi("getMe", {});
+        steps.push({ step: "getMe", ok: meRes.ok, status: meRes.status });
+        if (!meRes.ok) {
+          return errResult("bot_setup_failed", 502, { steps });
+        }
+
+        const actualUsername =
+          meRes.data &&
+          meRes.data.result &&
+          typeof meRes.data.result.username === "string"
+            ? meRes.data.result.username
+            : "";
+        if (actualUsername !== EXPECTED_BOT_USERNAME) {
+          return errResult("bot_mismatch", 409, {
+            expected: EXPECTED_BOT_USERNAME,
+            actual: actualUsername || null,
+            steps,
+          });
+        }
+
+        const setupCalls = [
+          {
+            step: "setChatMenuButton",
+            method: "setChatMenuButton",
+            body: {
+              menu_button: {
+                type: "web_app",
+                text: "YinThan",
+                web_app: { url: MINI_APP_URL },
+              },
+            },
+          },
+          {
+            step: "setMyDescription:default",
+            method: "setMyDescription",
+            body: { description: BOT_SETUP_COPY.my.description },
+          },
+          {
+            step: "setMyShortDescription:default",
+            method: "setMyShortDescription",
+            body: { short_description: BOT_SETUP_COPY.my.short_description },
+          },
+          {
+            step: "setMyDescription:my",
+            method: "setMyDescription",
+            body: {
+              description: BOT_SETUP_COPY.my.description,
+              language_code: "my",
+            },
+          },
+          {
+            step: "setMyShortDescription:my",
+            method: "setMyShortDescription",
+            body: {
+              short_description: BOT_SETUP_COPY.my.short_description,
+              language_code: "my",
+            },
+          },
+          {
+            step: "setMyDescription:zh",
+            method: "setMyDescription",
+            body: {
+              description: BOT_SETUP_COPY.zh.description,
+              language_code: "zh",
+            },
+          },
+          {
+            step: "setMyShortDescription:zh",
+            method: "setMyShortDescription",
+            body: {
+              short_description: BOT_SETUP_COPY.zh.short_description,
+              language_code: "zh",
+            },
+          },
+          {
+            step: "setMyDescription:en",
+            method: "setMyDescription",
+            body: {
+              description: BOT_SETUP_COPY.en.description,
+              language_code: "en",
+            },
+          },
+          {
+            step: "setMyShortDescription:en",
+            method: "setMyShortDescription",
+            body: {
+              short_description: BOT_SETUP_COPY.en.short_description,
+              language_code: "en",
+            },
+          },
+        ];
+
+        for (const item of setupCalls) {
+          const res = await callTgApi(item.method, item.body);
+          steps.push({ step: item.step, ok: res.ok, status: res.status });
+        }
+
+        const allOk = steps.every((s) => s.ok);
+        if (!allOk) {
+          return errResult("bot_setup_failed", 502, {
+            username: actualUsername,
+            steps,
+          });
+        }
+
+        return okResult({
+          username: actualUsername,
+          steps,
         });
       }
 
