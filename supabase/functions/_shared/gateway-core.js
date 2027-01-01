@@ -17,7 +17,7 @@ export const DAILY_GREET_LIMIT = 10;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
-export const MINI_APP_URL = "https://rawcdn.githack.com/shuiyuanm0-ship-it/love-tg/main/start.html";
+export const MINI_APP_URL = "https://rawcdn.githack.com/shuiyuanm0-ship-it/love-tg/2f10e23ef32b51fd9a90e6db5006a7075cd53176/start.html";
 export const EXPECTED_BOT_USERNAME = "YinThanBot";
 export const NOTIFY_TIMEOUT_MS = 3000;
 
