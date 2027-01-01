@@ -60,6 +60,12 @@
     'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'တွေ့ချင်တဲ့သူ အရင်ရွေးထားနော်' },
     'orbit.empty_online': { zh: '暂时还没有其他声音，先录好你的声音名片吧', en: 'No other voices yet. Record your voice card first!', my: 'တခြားအသံ မရှိသေးဘူး၊ ကိုယ့် Voice Card အရင်သွင်းထားလေ' },
     'orbit.empty_box': { zh: '暂无在线声音 · 去“我的”录好声音名片吧', en: 'No voices online · Record yours in Me', my: 'Online အသံ မရှိသေးဘူး · Me မှာ Voice Card သွင်းထားလေ' },
+    'orbit.empty_title': { zh: '新声音正在路上', en: 'New voices are on the way', my: 'အသံအသစ်တွေ ရောက်လာနေပြီ' },
+    'orbit.empty_desc': { zh: '先录好你的声音名片，让下一位路过的人第一个听到你；也可以叫朋友一起来玩', en: 'Record your Voice Card so the next listener hears you first, or invite a friend to join', my: 'ကိုယ့် Voice Card အရင်သွင်းထားလိုက်၊ နောက်ဝင်လာသူတွေ အရင်နားထောင်ရအောင် — သူငယ်ချင်းလည်း Invite လုပ်လို့ရတယ်' },
+    'orbit.empty_record_btn': { zh: '录我的声音', en: 'Record Voice', my: 'Voice Card သွင်းမယ်' },
+    'orbit.empty_invite_btn': { zh: '邀请朋友', en: 'Invite Friends', my: 'Invite Friends' },
+    'orbit.empty_later': { zh: '也可以稍后再来听听看', en: 'Or come back a little later', my: 'ခဏနေမှ ပြန်လာနားထောင်လည်း ရတယ်နော်' },
+    'orbit.invite_share_text': { zh: '来 YinThan 听声音认识新朋友 ❤️ 先听声线，心动再发爱心', en: 'Come meet new people by voice on YinThan ❤️ Hear first, heart if it clicks', my: 'YinThan မှာ အသံနဲ့ မိတ်ဆွေအသစ်ရှာမယ် ❤️ အသံအရင်နားထောင်၊ ကြိုက်မှ အသည်းပို့လိုက်' },
     'orbit.count_voice_only': { zh: '可听 {voice} 人', en: '{voice} playable', my: 'နားထောင်လို့ရ {voice} ယောက်' },
     'orbit.count_online_voice': { zh: '在线 {total} 人 · 可听 {voice} 人', en: '{total} online · {voice} playable', my: 'အွန်လိုင်း {total} ယောက် · နားထောင်လို့ရ {voice} ယောက်' },
     'orbit.relaxed_status': { zh: '同城暂无，已放宽到全部地区 · {count}', en: 'None nearby, showing all regions · {count}', my: 'အနီးနားမရှိသေးလို့ အားလုံးပြထားတယ် · {count}' },
@@ -146,6 +152,7 @@
     'greet.accepted_no_username_toast': { zh: '已同意爱心，对方暂未设置 Telegram 用户名', en: 'Accepted, but this user has no Telegram username set', my: 'လက်ခံလိုက်ပြီ၊ တစ်ဖက်မှာ Username မရှိသေးဘူး' },
     'greet.declined_toast': { zh: '已拒绝该爱心', en: 'Heart declined', my: 'အသည်းကို ငြင်းလိုက်ပြီ' },
     'greet.paused_self_tip': { zh: '你已暂停匹配，请先到「我的」恢复匹配再发爱心', en: 'Matching is paused. Resume matching in Me before sending hearts', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ Me မှာ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
+    'greet.quota_remaining': { zh: '今日爱心剩余 {left}/{limit}', en: 'Hearts left today: {left}/{limit}', my: 'ဒီနေ့ အသည်းလက်ကျန် {left}/{limit}' },
 
     // 听众记录弹窗
     'heard.title': { zh: '被听声音（{count} 人）', en: 'Heard By ({count})', my: 'နားထောင်သွားသူ ({count} ယောက်)' },
@@ -303,7 +310,7 @@
     'err.code_matching_paused': { zh: '你已暂停匹配，请先恢复匹配再发爱心', en: 'Matching is paused. Please resume matching before sending hearts.', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
     'err.code_target_paused': { zh: '对方已暂停匹配，暂时无法发送爱心', en: 'This user has paused matching and cannot receive hearts right now.', my: 'တစ်ဖက်လူက Matching ခဏပိတ်ထားလို့ အသည်းပို့မရသေးဘူးနော်' },
     'err.code_invalid_reason': { zh: '举报原因无效', en: 'Invalid report reason', my: 'တိုင်တဲ့အကြောင်းရင်း မမှန်ဘူး' },
-    'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（10次），明天再来吧', en: 'Daily heart limit reached (10/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်း ၁၀ ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' },
+    'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（{limit}次），明天再来吧', en: 'Daily heart limit reached ({limit}/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်း {limit} ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' },
     'err.code_already_greeted': { zh: '你已经向对方发送过爱心啦', en: 'You already sent a heart to this person', my: 'ဒီသူကို အသည်းပို့ပြီးသားလေ' }, // AB校对
     'err.code_greet_not_found': { zh: '该爱心记录不存在', en: 'Heart record not found', my: 'အသည်းမှတ်တမ်း မတွေ့ဘူး' }, // AB校对
     'err.code_greet_already_responded': { zh: '这条爱心已经处理过了', en: 'This heart was already handled', my: 'ဒီအသည်းကို လုပ်ပြီးသားလေ' }, // AB校对
@@ -425,6 +432,7 @@
     'Pause', 'Matching',
     'Voice', 'Blind', 'Box', 'Card', 'My', 'Try', 'One', 'Again', 'Next', 'No',
     'Online', 'Chat', 'Profile', 'Edit', 'Photo', 'Emoji', 'Avatar', 'Bio', 'Tag',
+    'Invite', 'Friends',
     'Report', 'Block', 'Unblock', 'Spam', 'Scam', 'Cancel', 'OK',
     'Username', 'Settings', 'GPS', 'Mic', 'Cloud', 'Link', 'Recording',
     'JPG', 'PNG', 'WebP', 'MB'

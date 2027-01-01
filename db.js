@@ -177,13 +177,21 @@
     forbidden: 'err.code_forbidden'
   };
 
-  function formatGatewayError(action, errorCode, reason, field) {
+  function formatGatewayError(action, errorCode, reason, field, extra) {
     if (errorCode === 'content_blocked') {
       if (action === 'save_profile') {
         if (field === 'name') return t('edit.guard_name');
         if (field === 'bio') return t('edit.guard_bio');
       }
       return t((reason && GUARD_REASON_KEYS[reason]) || 'err.content_blocked');
+    }
+    if (errorCode === 'daily_greet_limit') {
+      const extraLim = extra && Number(extra.daily_limit);
+      const stateLim = state.greets && Number(state.greets.dailyLimit);
+      const limit = (Number.isFinite(extraLim) && extraLim > 0)
+        ? extraLim
+        : ((Number.isFinite(stateLim) && stateLim > 0) ? stateLim : 10);
+      return t('err.code_daily_greet_limit', { limit });
     }
     if (errorCode && CODE_ERROR_KEYS[errorCode]) {
       return t(CODE_ERROR_KEYS[errorCode]);
@@ -273,9 +281,11 @@
           : (jsonFailed ? 'bad_response' : 'request_failed');
         const reason = body && typeof body.reason === 'string' ? body.reason : undefined;
         const field = body && typeof body.field === 'string' ? body.field : undefined;
-        const fail = { ok: false, error: errCode, reason, field, status: res.status };
+        const dailyLimit = body && Number.isFinite(Number(body.daily_limit)) ? Number(body.daily_limit) : undefined;
+        const dailyUsed = body && Number.isFinite(Number(body.daily_used)) ? Number(body.daily_used) : undefined;
+        const fail = { ok: false, error: errCode, reason, field, daily_limit: dailyLimit, daily_used: dailyUsed, status: res.status };
         if (!options.silent) {
-          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason, field), code: diagCode(fail) });
+          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason, field, fail), code: diagCode(fail) });
         }
         return fail;
       }
@@ -1011,6 +1021,7 @@
         }
       }
       save(); renderSignals(); renderMe();
+      if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
     } finally {
       if (isPoll) greetPollInFlight = false;
     }
@@ -1032,17 +1043,39 @@
     try {
       const res = await callGateway('send_greet', { target_tg_id: tid }, { silent: true });
       if (!res.ok) {
+        if (res.error === 'daily_greet_limit' && state.greets) {
+          if (Number.isFinite(res.daily_limit) && res.daily_limit > 0) {
+            state.greets.dailyLimit = res.daily_limit;
+          }
+          if (Number.isFinite(res.daily_used) && res.daily_used >= 0) {
+            state.greets.dailyUsed = res.daily_used;
+          } else if (state.greets.dailyLimit > 0) {
+            state.greets.dailyUsed = Math.max(Number(state.greets.dailyUsed) || 0, state.greets.dailyLimit);
+          }
+          save(); renderSignals();
+          if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
+        }
         if (
           res.error === 'daily_greet_limit' ||
           res.error === 'already_greeted' ||
           res.error === 'matching_paused' ||
           res.error === 'target_paused'
         ) {
-          showToast(formatGatewayError('send_greet', res.error, res.reason));
+          showToast(formatGatewayError('send_greet', res.error, res.reason, res.field, res));
         } else {
-          showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
+          showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason, res.field, res), code: diagCode(res) });
         }
         return false;
+      }
+      if (res.data && state.greets) {
+        if (Number.isFinite(Number(res.data.daily_used))) {
+          state.greets.dailyUsed = Number(res.data.daily_used);
+        }
+        if (Number.isFinite(Number(res.data.daily_limit)) && Number(res.data.daily_limit) > 0) {
+          state.greets.dailyLimit = Number(res.data.daily_limit);
+        }
+        save(); renderSignals();
+        if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
       }
       haptic('success');
       showToast('greet.sent_toast');

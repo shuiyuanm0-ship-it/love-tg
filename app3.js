@@ -58,6 +58,16 @@ function formatCardBio(s){
   if(rawBio)return {text:t('card.quote_wrap',{text:rawBio}),isUser:true};
   return {text:t('card.default_quote'),isUser:false};
 }
+function renderCardQuotaHtml(){
+  if(typeof window.formatGreetQuotaText!=='function')return '';
+  return `<div class="card-quota-tip" id="cardQuotaTip">${esc(window.formatGreetQuotaText())}</div>`;
+}
+window.ssUpdateCardQuota=function(){
+  const el=document.getElementById('cardQuotaTip');
+  if(el&&typeof window.formatGreetQuotaText==='function'){
+    el.textContent=window.formatGreetQuotaText();
+  }
+};
 function openSoulCard(s,bl){
   activeSoul=s;isBlind=!!bl;stopAll();
   const bars=WH.map((h,i)=>`<span class="w-bar" style="height:${h}px;animation-delay:${(i%5)*.08}s"></span>`).join('');
@@ -68,9 +78,10 @@ function openSoulCard(s,bl){
   const actionsHtml=isBlind
     ?`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.change_voice'))}</button><button class="btn-primary" onclick="revealBlind()">${esc(t('card.reveal_soul'))}</button>`
     :`<button class="btn-secondary" onclick="onCardNextClick()">${esc(t('card.next_one'))}</button>${renderCardHeartBtn(s)}`;
+  const quotaHtml=isBlind?'':renderCardQuotaHtml();
   const hasVoice=!!(s&&(s.voicePath||s.voiceUrl));
   const voiceSecDisp=hasVoice?fmt(s.sec):esc(t('card.no_voice'));
-  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div></div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
+  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div>${quotaHtml}</div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
 }
 window.ssSyncOpenCard=function(s){
   if(!s||!activeSoul||Number(activeSoul.tgId)!==Number(s.tgId))return;
@@ -131,6 +142,8 @@ function revealBlind(){
     else qt.removeAttribute('data-i18n-user');
   }
   document.getElementById('cardAc').innerHTML=`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.draw_again'))}</button>${renderCardHeartBtn(activeSoul)}`;
+  const ac=document.getElementById('cardAc');
+  if(ac&&!document.getElementById('cardQuotaTip'))ac.insertAdjacentHTML('afterend',renderCardQuotaHtml());
 }
 async function onSendHeartGreet(){
   if(!activeSoul)return;

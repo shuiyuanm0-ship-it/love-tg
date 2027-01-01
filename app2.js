@@ -3,12 +3,24 @@ function setPlanetFilter(f,el){haptic();pFilter=f==='city'?'city':'all';document
 function renderHeader(){const el=document.getElementById('headerMood');if(el)el.textContent=te('mood',state.profile.mood);}
 window.renderHeader=renderHeader;
 function renderRegion(){document.getElementById('regionLabel').textContent=te('city',state.region);document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
+function inviteFriendToYinThan(){
+  haptic();
+  const shareText=t('orbit.invite_share_text');
+  const shareUrl='https://t.me/share/url?url='+encodeURIComponent('https://t.me/YinThanBot')+'&text='+encodeURIComponent(shareText);
+  try{
+    const w=window.Telegram&&window.Telegram.WebApp;
+    if(w&&typeof w.openTelegramLink==='function'){w.openTelegramLink(shareUrl);return;}
+  }catch(e){}
+  window.open(shareUrl,'_blank','noopener');
+}
+window.inviteFriendToYinThan=inviteFriendToYinThan;
 let _lastOrbitSig='';
 function renderOrbit(force){
   if(force)_lastOrbitSig='';
-  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls');
+  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls'),orbitBox=document.getElementById('orbitBox');
   if(!box)return;
   if(!state.setupDone){
+    if(orbitBox)orbitBox.classList.remove('is-empty');
     if(_lastOrbitSig!=='__setup__'){_lastOrbitSig='__setup__';box.innerHTML='';}
     return;
   }
@@ -17,10 +29,15 @@ function renderOrbit(force){
   const ls=relaxed?base:getPool();
   const lang=ssGetLang();
   if(!ls.length){
+    if(orbitBox)orbitBox.classList.add('is-empty');
     const emptySig='__empty__'+lang;
-    if(_lastOrbitSig!==emptySig){_lastOrbitSig=emptySig;box.innerHTML=`<div class="orbit-empty">${esc(t('orbit.empty_box'))}</div>`;}
+    if(_lastOrbitSig!==emptySig){
+      _lastOrbitSig=emptySig;
+      box.innerHTML=`<div class="orbit-empty orbit-empty-card"><div class="oe-title">${esc(t('orbit.empty_title'))}</div><div class="oe-desc">${esc(t('orbit.empty_desc'))}</div><div class="oe-actions"><button type="button" class="oe-btn oe-btn-primary" onclick="switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button><button type="button" class="oe-btn oe-btn-secondary" onclick="inviteFriendToYinThan()">${esc(t('orbit.empty_invite_btn'))}</button></div><div class="oe-later">${esc(t('orbit.empty_later'))}</div></div>`;
+    }
     return;
   }
+  if(orbitBox)orbitBox.classList.remove('is-empty');
   const top=ls.slice(0,4);
   const sig=lang+'::'+top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.avatarUrl||''}|${s.bg||''}`).join(';;');
   // 轨道数据与语言未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
@@ -78,6 +95,14 @@ function openSignalsTab(tab){
   sigTab=(tab==='sent'||tab==='exchanged')?tab:'received';
   switchTab('signals');
 }
+function formatGreetQuotaText(){
+  const g=state.greets||{};
+  const limit=Number.isFinite(Number(g.dailyLimit))&&Number(g.dailyLimit)>0?Number(g.dailyLimit):10;
+  const used=Number.isFinite(Number(g.dailyUsed))&&Number(g.dailyUsed)>=0?Number(g.dailyUsed):0;
+  const left=Math.max(0,limit-used);
+  return t('greet.quota_remaining',{left,limit});
+}
+window.formatGreetQuotaText=formatGreetQuotaText;
 function renderSignals(){
   const greets=state.greets||{received:[],sent:[],exchanged:[]};
   const received=Array.isArray(greets.received)?greets.received:[];
@@ -92,6 +117,7 @@ function renderSignals(){
     badge.classList.toggle('show',received.length>0);
   }
 
+  const quotaBanner=`<div class="greet-quota-tip" id="sigQuotaTip">❤️ ${esc(formatGreetQuotaText())}</div>`;
   const noUserBanner=(!tgUsername)?`<div class="no-username-tip">${esc(t('common.no_username_tip'))}</div>`:'';
   let bodyHtml='';
 
@@ -122,7 +148,7 @@ function renderSignals(){
     bodyHtml=`<div class="scam-tip">${esc(t('signals.scam_tip'))}</div>${exListHtml}`;
   }
 
-  document.getElementById('signalsFeed').innerHTML=`${noUserBanner}${bodyHtml}`;
+  document.getElementById('signalsFeed').innerHTML=`${quotaBanner}${noUserBanner}${bodyHtml}`;
 }
 function blockGreetPeer(tgId){
   const tid=Number(tgId);

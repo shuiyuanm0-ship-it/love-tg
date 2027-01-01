@@ -15,6 +15,9 @@ export const AVATAR_SIGN_TTL_SEC = 3600;
 export const MOD_SIGN_TTL_SEC = 600;
 export const MOD_PENDING_LIMIT = 20;
 export const DAILY_GREET_LIMIT = 10;
+export const DAILY_GREET_LIMIT_NEW = 10;
+export const DAILY_GREET_LIMIT_REGULAR = 20;
+export const GREET_REGULAR_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
@@ -391,6 +394,19 @@ function getGreetDayStartMs(nowMs) {
 
 function getGreetDayStartIso(nowMs) {
   return new Date(getGreetDayStartMs(nowMs)).toISOString();
+}
+
+export function computeDailyGreetLimit(createdAt, nowMs) {
+  if (typeof createdAt !== "string" || !createdAt.trim()) {
+    return DAILY_GREET_LIMIT_NEW;
+  }
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(createdMs)) {
+    return DAILY_GREET_LIMIT_NEW;
+  }
+  return nowMs - createdMs >= GREET_REGULAR_AGE_MS
+    ? DAILY_GREET_LIMIT_REGULAR
+    : DAILY_GREET_LIMIT_NEW;
 }
 
 function formatPublicPeer(p, fallbackId, includeUsername = false, avatarUrlMap = null) {
@@ -1517,7 +1533,7 @@ export function createGatewayHandler(deps) {
         return await withLock(sendGreetLocks, tgId, async () => {
           const { data: profiles, error: profErr } = await db
             .from("soul_profiles")
-            .select("tg_id,account_status,language,is_visible")
+            .select("tg_id,account_status,language,is_visible,created_at")
             .in("tg_id", [tgId, targetTgId]);
           if (profErr) throw new Error("db_send_greet_profiles_failed");
 
@@ -1570,7 +1586,8 @@ export function createGatewayHandler(deps) {
             }
           }
 
-          // 每日限 10 次服务端计数（按仰光时间 Asia/Yangon UTC+06:30 自然日 00:00 起算）
+          // 每日爱心限次分层（新用户 <7 天 10 次，老用户 >=7 天 20 次；按仰光时间自然日 00:00 起算）
+          const dailyLimit = computeDailyGreetLimit(sender.created_at, nowMs);
           const dayStartIso = getGreetDayStartIso(nowMs);
           const { data: todayRows, error: cntErr } = await db
             .from("soul_greets")
@@ -1580,8 +1597,11 @@ export function createGatewayHandler(deps) {
           if (cntErr) throw new Error("db_send_greet_count_failed");
 
           const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
-          if (todayCount >= DAILY_GREET_LIMIT) {
-            return errResult("daily_greet_limit", 429);
+          if (todayCount >= dailyLimit) {
+            return errResult("daily_greet_limit", 429, {
+              daily_limit: dailyLimit,
+              daily_used: todayCount,
+            });
           }
 
           const { data: inserted, error: insErr } = await db
@@ -1616,15 +1636,25 @@ export function createGatewayHandler(deps) {
               created_at: nowIso,
             }),
             daily_used: todayCount + 1,
-            daily_limit: DAILY_GREET_LIMIT,
+            daily_limit: dailyLimit,
           });
         });
       }
 
       case "list_greets": {
-        if (await isCallerBanned(tgId)) {
+        const { data: callerProf, error: callerErr } = await db
+          .from("soul_profiles")
+          .select("account_status,created_at")
+          .eq("tg_id", tgId)
+          .maybeSingle();
+        if (callerErr) throw new Error("db_caller_status_failed");
+        if (callerProf && callerProf.account_status === "banned") {
           return errResult("account_banned", 403);
         }
+        const dailyLimit = computeDailyGreetLimit(
+          callerProf && callerProf.created_at,
+          nowMs,
+        );
         const blocked = await getBidirectionalBlockSet(db, tgId);
         const { data: rows, error } = await db
           .from("soul_greets")
@@ -1780,7 +1810,7 @@ export function createGatewayHandler(deps) {
           sent,
           exchanged,
           daily_used: dailyUsed,
-          daily_limit: DAILY_GREET_LIMIT,
+          daily_limit: dailyLimit,
           timezone: GREET_TZ_NAME,
         });
       }
@@ -2232,6 +2262,106 @@ export function createGatewayHandler(deps) {
           mini_app_url: MINI_APP_URL,
           menu,
           steps,
+        });
+      }
+
+      case "mod_stats": {
+        const nowMs = now();
+        const dayStartIso = getGreetDayStartIso(nowMs);
+        const runCount = async (promise, errTag) => {
+          const { count, error } = await promise;
+          if (error || typeof count !== "number" || !Number.isFinite(count)) {
+            throw new Error(errTag);
+          }
+          return count;
+        };
+
+        const [
+          total_users,
+          today_new_users,
+          voice_recorded,
+          voice_approved,
+          today_greets,
+          exchanged_total,
+          exchanged_today,
+          pending_voice,
+          pending_avatar,
+        ] = await Promise.all([
+          runCount(
+            db.from("soul_profiles").select("tg_id", { count: "exact", head: true }),
+            "db_mod_stats_total_users_failed",
+          ),
+          runCount(
+            db
+              .from("soul_profiles")
+              .select("tg_id", { count: "exact", head: true })
+              .gte("created_at", dayStartIso),
+            "db_mod_stats_today_new_users_failed",
+          ),
+          runCount(
+            db
+              .from("soul_profiles")
+              .select("tg_id", { count: "exact", head: true })
+              .not("voice_path", "is", null)
+              .neq("voice_path", ""),
+            "db_mod_stats_voice_recorded_failed",
+          ),
+          runCount(
+            db
+              .from("soul_profiles")
+              .select("tg_id", { count: "exact", head: true })
+              .eq("voice_status", "approved"),
+            "db_mod_stats_voice_approved_failed",
+          ),
+          runCount(
+            db
+              .from("soul_greets")
+              .select("id", { count: "exact", head: true })
+              .gte("created_at", dayStartIso),
+            "db_mod_stats_today_greets_failed",
+          ),
+          runCount(
+            db
+              .from("soul_greets")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "accepted"),
+            "db_mod_stats_exchanged_total_failed",
+          ),
+          runCount(
+            db
+              .from("soul_greets")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "accepted")
+              .gte("responded_at", dayStartIso),
+            "db_mod_stats_exchanged_today_failed",
+          ),
+          runCount(
+            db
+              .from("soul_profiles")
+              .select("tg_id", { count: "exact", head: true })
+              .eq("voice_status", "pending"),
+            "db_mod_stats_pending_voice_failed",
+          ),
+          runCount(
+            db
+              .from("soul_profiles")
+              .select("tg_id", { count: "exact", head: true })
+              .eq("avatar_status", "pending"),
+            "db_mod_stats_pending_avatar_failed",
+          ),
+        ]);
+
+        return okResult({
+          total_users,
+          today_new_users,
+          voice_recorded,
+          voice_approved,
+          today_greets,
+          exchanged_total,
+          exchanged_today,
+          pending_voice,
+          pending_avatar,
+          generated_at: nowIso,
         });
       }
 

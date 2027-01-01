@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <meta name="app-version" content="20270101s" />
+  <meta name="app-version" content="20270101t" />
   <title>YinThan</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -403,6 +403,53 @@ header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:sp
 }
 .empty-hint.strip-empty{padding:12px 8px}
 .orbit-empty{position:absolute;left:12px;right:12px;bottom:14px;text-align:center;font-size:11.5px;color:var(--text-2);pointer-events:none;z-index:2}
+.orbit.is-empty{height:auto;min-height:224px;padding:10px 0;margin-bottom:14px}
+.orbit.is-empty .core-btn,.orbit.is-empty .core-headset{display:none}
+.orbit.is-empty .ring{opacity:.36}
+.orbit.is-empty #orbitSouls{position:relative;z-index:4;width:100%;display:flex;justify-content:center}
+.orbit-empty.orbit-empty-card{
+  position:relative;left:auto;right:auto;bottom:auto;pointer-events:auto;z-index:4;
+  width:100%;padding:18px 16px 14px;border-radius:24px;
+  background:var(--glass-card);border:1px solid var(--line-glow);
+  backdrop-filter:blur(14px);
+  box-shadow:var(--card-shadow),0 0 24px rgba(94,234,212,.14);
+  text-align:center;
+}
+.oe-title{font-size:16px;font-weight:800;color:var(--text);margin-bottom:6px;line-height:1.35}
+.oe-desc{font-size:12.5px;color:var(--text-2);line-height:1.5;margin-bottom:14px}
+.oe-actions{display:flex;gap:8px;justify-content:center;align-items:center}
+.oe-btn{
+  flex:1 1 0;min-width:0;padding:10px 10px;border-radius:999px;
+  font-size:12.5px;font-weight:700;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:transform .14s;
+}
+.oe-btn:active{transform:scale(.97)}
+.oe-btn-primary{
+  border:none;background:linear-gradient(135deg,#99f6e4,#2dd4bf);color:#032e2c;
+  box-shadow:0 4px 16px rgba(94,234,212,.36),inset 0 1px 0 rgba(255,255,255,.5);
+}
+.oe-btn-secondary{
+  border:1px solid var(--line-glow);background:var(--glass-strong);color:var(--text);
+}
+.oe-later{margin-top:10px;font-size:11px;color:var(--text-3);line-height:1.4}
+.greet-quota-tip{
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  font-size:11.5px;color:var(--text-2);
+  margin:0 0 10px;padding:6px 12px;border-radius:999px;
+  background:var(--glass);border:1px solid var(--line);
+}
+.card-quota-tip{
+  margin-top:10px;text-align:center;font-size:11.5px;color:var(--text-3);line-height:1.4;
+}
+@media (max-height:660px){
+  .orbit.is-empty{min-height:176px;padding:4px 0;margin-bottom:10px}
+  .orbit-empty.orbit-empty-card{padding:13px 12px 10px;border-radius:20px}
+  .oe-title{font-size:14.5px;margin-bottom:4px}
+  .oe-desc{font-size:11.5px;line-height:1.42;margin-bottom:10px}
+  .oe-btn{padding:8px 8px;font-size:12px}
+  .oe-later{margin-top:7px;font-size:10.5px}
+}
 .tg-banner{margin:0 16px 6px;padding:9px 14px;border-radius:18px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.32);color:#fef08a;font-size:12px;text-align:center;flex-shrink:0;backdrop-filter:blur(8px)}
 
 body.modal-open .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
@@ -522,8 +569,13 @@ body.lang-my .tab-btn{font-size:15px;line-height:1.75;padding:9px 2px 12px;heigh
 body.lang-my .region-btn{max-width:none;padding:6px 12px;font-size:13px;line-height:1.75;height:auto;overflow:visible}
 body.lang-my .region-btn span.r-txt{overflow:visible;text-overflow:clip;line-height:1.75}
 body.lang-my .orbit{height:316px}
+body.lang-my .orbit.is-empty{height:auto}
 body.lang-my .os-label{font-size:11px;line-height:1.75;padding:2px 8px;height:auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.lang-my .orbit-empty{font-size:12.5px;line-height:1.75}
+body.lang-my .oe-title{font-size:15.5px;line-height:1.65}
+body.lang-my .oe-desc{font-size:12.5px;line-height:1.7}
+body.lang-my .oe-btn{font-size:12px;line-height:1.6;padding:8px 8px;height:auto}
+body.lang-my .oe-later,body.lang-my .greet-quota-tip,body.lang-my .card-quota-tip{font-size:12px;line-height:1.65}
 body.lang-my .core-headset{width:186px;height:186px}
 body.lang-my .core-btn{width:132px;height:132px;padding:10px;font-size:14px;line-height:1.5;overflow:visible}
 body.lang-my .core-text{margin-top:26px;gap:2px}
@@ -947,6 +999,12 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
     'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'တွေ့ချင်တဲ့သူ အရင်ရွေးထားနော်' },
     'orbit.empty_online': { zh: '暂时还没有其他声音，先录好你的声音名片吧', en: 'No other voices yet. Record your voice card first!', my: 'တခြားအသံ မရှိသေးဘူး၊ ကိုယ့် Voice Card အရင်သွင်းထားလေ' },
     'orbit.empty_box': { zh: '暂无在线声音 · 去“我的”录好声音名片吧', en: 'No voices online · Record yours in Me', my: 'Online အသံ မရှိသေးဘူး · Me မှာ Voice Card သွင်းထားလေ' },
+    'orbit.empty_title': { zh: '新声音正在路上', en: 'New voices are on the way', my: 'အသံအသစ်တွေ ရောက်လာနေပြီ' },
+    'orbit.empty_desc': { zh: '先录好你的声音名片，让下一位路过的人第一个听到你；也可以叫朋友一起来玩', en: 'Record your Voice Card so the next listener hears you first, or invite a friend to join', my: 'ကိုယ့် Voice Card အရင်သွင်းထားလိုက်၊ နောက်ဝင်လာသူတွေ အရင်နားထောင်ရအောင် — သူငယ်ချင်းလည်း Invite လုပ်လို့ရတယ်' },
+    'orbit.empty_record_btn': { zh: '录我的声音', en: 'Record Voice', my: 'Voice Card သွင်းမယ်' },
+    'orbit.empty_invite_btn': { zh: '邀请朋友', en: 'Invite Friends', my: 'Invite Friends' },
+    'orbit.empty_later': { zh: '也可以稍后再来听听看', en: 'Or come back a little later', my: 'ခဏနေမှ ပြန်လာနားထောင်လည်း ရတယ်နော်' },
+    'orbit.invite_share_text': { zh: '来 YinThan 听声音认识新朋友 ❤️ 先听声线，心动再发爱心', en: 'Come meet new people by voice on YinThan ❤️ Hear first, heart if it clicks', my: 'YinThan မှာ အသံနဲ့ မိတ်ဆွေအသစ်ရှာမယ် ❤️ အသံအရင်နားထောင်၊ ကြိုက်မှ အသည်းပို့လိုက်' },
     'orbit.count_voice_only': { zh: '可听 {voice} 人', en: '{voice} playable', my: 'နားထောင်လို့ရ {voice} ယောက်' },
     'orbit.count_online_voice': { zh: '在线 {total} 人 · 可听 {voice} 人', en: '{total} online · {voice} playable', my: 'အွန်လိုင်း {total} ယောက် · နားထောင်လို့ရ {voice} ယောက်' },
     'orbit.relaxed_status': { zh: '同城暂无，已放宽到全部地区 · {count}', en: 'None nearby, showing all regions · {count}', my: 'အနီးနားမရှိသေးလို့ အားလုံးပြထားတယ် · {count}' },
@@ -1033,6 +1091,7 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
     'greet.accepted_no_username_toast': { zh: '已同意爱心，对方暂未设置 Telegram 用户名', en: 'Accepted, but this user has no Telegram username set', my: 'လက်ခံလိုက်ပြီ၊ တစ်ဖက်မှာ Username မရှိသေးဘူး' },
     'greet.declined_toast': { zh: '已拒绝该爱心', en: 'Heart declined', my: 'အသည်းကို ငြင်းလိုက်ပြီ' },
     'greet.paused_self_tip': { zh: '你已暂停匹配，请先到「我的」恢复匹配再发爱心', en: 'Matching is paused. Resume matching in Me before sending hearts', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ Me မှာ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
+    'greet.quota_remaining': { zh: '今日爱心剩余 {left}/{limit}', en: 'Hearts left today: {left}/{limit}', my: 'ဒီနေ့ အသည်းလက်ကျန် {left}/{limit}' },
 
     // 听众记录弹窗
     'heard.title': { zh: '被听声音（{count} 人）', en: 'Heard By ({count})', my: 'နားထောင်သွားသူ ({count} ယောက်)' },
@@ -1190,7 +1249,7 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
     'err.code_matching_paused': { zh: '你已暂停匹配，请先恢复匹配再发爱心', en: 'Matching is paused. Please resume matching before sending hearts.', my: 'Matching ပိတ်ထားလို့ အသည်းပို့မရသေးဘူး၊ ပြန်ဖွင့်ပြီးမှ ပို့နော်' },
     'err.code_target_paused': { zh: '对方已暂停匹配，暂时无法发送爱心', en: 'This user has paused matching and cannot receive hearts right now.', my: 'တစ်ဖက်လူက Matching ခဏပိတ်ထားလို့ အသည်းပို့မရသေးဘူးနော်' },
     'err.code_invalid_reason': { zh: '举报原因无效', en: 'Invalid report reason', my: 'တိုင်တဲ့အကြောင်းရင်း မမှန်ဘူး' },
-    'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（10次），明天再来吧', en: 'Daily heart limit reached (10/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်း ၁၀ ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' },
+    'err.code_daily_greet_limit': { zh: '今日爱心次数已达上限（{limit}次），明天再来吧', en: 'Daily heart limit reached ({limit}/day). Come back tomorrow!', my: 'ဒီနေ့ အသည်း {limit} ကြိမ် ပြည့်သွားပြီ၊ မနက်ဖြန်မှ ထပ်ပို့နော်' },
     'err.code_already_greeted': { zh: '你已经向对方发送过爱心啦', en: 'You already sent a heart to this person', my: 'ဒီသူကို အသည်းပို့ပြီးသားလေ' }, // AB校对
     'err.code_greet_not_found': { zh: '该爱心记录不存在', en: 'Heart record not found', my: 'အသည်းမှတ်တမ်း မတွေ့ဘူး' }, // AB校对
     'err.code_greet_already_responded': { zh: '这条爱心已经处理过了', en: 'This heart was already handled', my: 'ဒီအသည်းကို လုပ်ပြီးသားလေ' }, // AB校对
@@ -1312,6 +1371,7 @@ body.lang-my .nav-btn{font-size:12.5px;line-height:1.6;gap:3px;padding:4px 4px;h
     'Pause', 'Matching',
     'Voice', 'Blind', 'Box', 'Card', 'My', 'Try', 'One', 'Again', 'Next', 'No',
     'Online', 'Chat', 'Profile', 'Edit', 'Photo', 'Emoji', 'Avatar', 'Bio', 'Tag',
+    'Invite', 'Friends',
     'Report', 'Block', 'Unblock', 'Spam', 'Scam', 'Cancel', 'OK',
     'Username', 'Settings', 'GPS', 'Mic', 'Cloud', 'Link', 'Recording',
     'JPG', 'PNG', 'WebP', 'MB'
@@ -2093,12 +2153,24 @@ function setPlanetFilter(f,el){haptic();pFilter=f==='city'?'city':'all';document
 function renderHeader(){const el=document.getElementById('headerMood');if(el)el.textContent=te('mood',state.profile.mood);}
 window.renderHeader=renderHeader;
 function renderRegion(){document.getElementById('regionLabel').textContent=te('city',state.region);document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
+function inviteFriendToYinThan(){
+  haptic();
+  const shareText=t('orbit.invite_share_text');
+  const shareUrl='https://t.me/share/url?url='+encodeURIComponent('https://t.me/YinThanBot')+'&text='+encodeURIComponent(shareText);
+  try{
+    const w=window.Telegram&&window.Telegram.WebApp;
+    if(w&&typeof w.openTelegramLink==='function'){w.openTelegramLink(shareUrl);return;}
+  }catch(e){}
+  window.open(shareUrl,'_blank','noopener');
+}
+window.inviteFriendToYinThan=inviteFriendToYinThan;
 let _lastOrbitSig='';
 function renderOrbit(force){
   if(force)_lastOrbitSig='';
-  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls');
+  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls'),orbitBox=document.getElementById('orbitBox');
   if(!box)return;
   if(!state.setupDone){
+    if(orbitBox)orbitBox.classList.remove('is-empty');
     if(_lastOrbitSig!=='__setup__'){_lastOrbitSig='__setup__';box.innerHTML='';}
     return;
   }
@@ -2107,10 +2179,15 @@ function renderOrbit(force){
   const ls=relaxed?base:getPool();
   const lang=ssGetLang();
   if(!ls.length){
+    if(orbitBox)orbitBox.classList.add('is-empty');
     const emptySig='__empty__'+lang;
-    if(_lastOrbitSig!==emptySig){_lastOrbitSig=emptySig;box.innerHTML=`<div class="orbit-empty">${esc(t('orbit.empty_box'))}</div>`;}
+    if(_lastOrbitSig!==emptySig){
+      _lastOrbitSig=emptySig;
+      box.innerHTML=`<div class="orbit-empty orbit-empty-card"><div class="oe-title">${esc(t('orbit.empty_title'))}</div><div class="oe-desc">${esc(t('orbit.empty_desc'))}</div><div class="oe-actions"><button type="button" class="oe-btn oe-btn-primary" onclick="switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button><button type="button" class="oe-btn oe-btn-secondary" onclick="inviteFriendToYinThan()">${esc(t('orbit.empty_invite_btn'))}</button></div><div class="oe-later">${esc(t('orbit.empty_later'))}</div></div>`;
+    }
     return;
   }
+  if(orbitBox)orbitBox.classList.remove('is-empty');
   const top=ls.slice(0,4);
   const sig=lang+'::'+top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.avatarUrl||''}|${s.bg||''}`).join(';;');
   // 轨道数据与语言未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
@@ -2168,6 +2245,14 @@ function openSignalsTab(tab){
   sigTab=(tab==='sent'||tab==='exchanged')?tab:'received';
   switchTab('signals');
 }
+function formatGreetQuotaText(){
+  const g=state.greets||{};
+  const limit=Number.isFinite(Number(g.dailyLimit))&&Number(g.dailyLimit)>0?Number(g.dailyLimit):10;
+  const used=Number.isFinite(Number(g.dailyUsed))&&Number(g.dailyUsed)>=0?Number(g.dailyUsed):0;
+  const left=Math.max(0,limit-used);
+  return t('greet.quota_remaining',{left,limit});
+}
+window.formatGreetQuotaText=formatGreetQuotaText;
 function renderSignals(){
   const greets=state.greets||{received:[],sent:[],exchanged:[]};
   const received=Array.isArray(greets.received)?greets.received:[];
@@ -2182,6 +2267,7 @@ function renderSignals(){
     badge.classList.toggle('show',received.length>0);
   }
 
+  const quotaBanner=`<div class="greet-quota-tip" id="sigQuotaTip">❤️ ${esc(formatGreetQuotaText())}</div>`;
   const noUserBanner=(!tgUsername)?`<div class="no-username-tip">${esc(t('common.no_username_tip'))}</div>`:'';
   let bodyHtml='';
 
@@ -2212,7 +2298,7 @@ function renderSignals(){
     bodyHtml=`<div class="scam-tip">${esc(t('signals.scam_tip'))}</div>${exListHtml}`;
   }
 
-  document.getElementById('signalsFeed').innerHTML=`${noUserBanner}${bodyHtml}`;
+  document.getElementById('signalsFeed').innerHTML=`${quotaBanner}${noUserBanner}${bodyHtml}`;
 }
 function blockGreetPeer(tgId){
   const tid=Number(tgId);
@@ -2354,6 +2440,16 @@ function formatCardBio(s){
   if(rawBio)return {text:t('card.quote_wrap',{text:rawBio}),isUser:true};
   return {text:t('card.default_quote'),isUser:false};
 }
+function renderCardQuotaHtml(){
+  if(typeof window.formatGreetQuotaText!=='function')return '';
+  return `<div class="card-quota-tip" id="cardQuotaTip">${esc(window.formatGreetQuotaText())}</div>`;
+}
+window.ssUpdateCardQuota=function(){
+  const el=document.getElementById('cardQuotaTip');
+  if(el&&typeof window.formatGreetQuotaText==='function'){
+    el.textContent=window.formatGreetQuotaText();
+  }
+};
 function openSoulCard(s,bl){
   activeSoul=s;isBlind=!!bl;stopAll();
   const bars=WH.map((h,i)=>`<span class="w-bar" style="height:${h}px;animation-delay:${(i%5)*.08}s"></span>`).join('');
@@ -2364,9 +2460,10 @@ function openSoulCard(s,bl){
   const actionsHtml=isBlind
     ?`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.change_voice'))}</button><button class="btn-primary" onclick="revealBlind()">${esc(t('card.reveal_soul'))}</button>`
     :`<button class="btn-secondary" onclick="onCardNextClick()">${esc(t('card.next_one'))}</button>${renderCardHeartBtn(s)}`;
+  const quotaHtml=isBlind?'':renderCardQuotaHtml();
   const hasVoice=!!(s&&(s.voicePath||s.voiceUrl));
   const voiceSecDisp=hasVoice?fmt(s.sec):esc(t('card.no_voice'));
-  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div></div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
+  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div>${quotaHtml}</div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
 }
 window.ssSyncOpenCard=function(s){
   if(!s||!activeSoul||Number(activeSoul.tgId)!==Number(s.tgId))return;
@@ -2427,6 +2524,8 @@ function revealBlind(){
     else qt.removeAttribute('data-i18n-user');
   }
   document.getElementById('cardAc').innerHTML=`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.draw_again'))}</button>${renderCardHeartBtn(activeSoul)}`;
+  const ac=document.getElementById('cardAc');
+  if(ac&&!document.getElementById('cardQuotaTip'))ac.insertAdjacentHTML('afterend',renderCardQuotaHtml());
 }
 async function onSendHeartGreet(){
   if(!activeSoul)return;
@@ -2896,13 +2995,21 @@ else if(!state.setupDone)openOnboardSheet();
     forbidden: 'err.code_forbidden'
   };
 
-  function formatGatewayError(action, errorCode, reason, field) {
+  function formatGatewayError(action, errorCode, reason, field, extra) {
     if (errorCode === 'content_blocked') {
       if (action === 'save_profile') {
         if (field === 'name') return t('edit.guard_name');
         if (field === 'bio') return t('edit.guard_bio');
       }
       return t((reason && GUARD_REASON_KEYS[reason]) || 'err.content_blocked');
+    }
+    if (errorCode === 'daily_greet_limit') {
+      const extraLim = extra && Number(extra.daily_limit);
+      const stateLim = state.greets && Number(state.greets.dailyLimit);
+      const limit = (Number.isFinite(extraLim) && extraLim > 0)
+        ? extraLim
+        : ((Number.isFinite(stateLim) && stateLim > 0) ? stateLim : 10);
+      return t('err.code_daily_greet_limit', { limit });
     }
     if (errorCode && CODE_ERROR_KEYS[errorCode]) {
       return t(CODE_ERROR_KEYS[errorCode]);
@@ -2992,9 +3099,11 @@ else if(!state.setupDone)openOnboardSheet();
           : (jsonFailed ? 'bad_response' : 'request_failed');
         const reason = body && typeof body.reason === 'string' ? body.reason : undefined;
         const field = body && typeof body.field === 'string' ? body.field : undefined;
-        const fail = { ok: false, error: errCode, reason, field, status: res.status };
+        const dailyLimit = body && Number.isFinite(Number(body.daily_limit)) ? Number(body.daily_limit) : undefined;
+        const dailyUsed = body && Number.isFinite(Number(body.daily_used)) ? Number(body.daily_used) : undefined;
+        const fail = { ok: false, error: errCode, reason, field, daily_limit: dailyLimit, daily_used: dailyUsed, status: res.status };
         if (!options.silent) {
-          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason, field), code: diagCode(fail) });
+          showToast('err.with_code', { msg: formatGatewayError(action, errCode, reason, field, fail), code: diagCode(fail) });
         }
         return fail;
       }
@@ -3730,6 +3839,7 @@ else if(!state.setupDone)openOnboardSheet();
         }
       }
       save(); renderSignals(); renderMe();
+      if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
     } finally {
       if (isPoll) greetPollInFlight = false;
     }
@@ -3751,17 +3861,39 @@ else if(!state.setupDone)openOnboardSheet();
     try {
       const res = await callGateway('send_greet', { target_tg_id: tid }, { silent: true });
       if (!res.ok) {
+        if (res.error === 'daily_greet_limit' && state.greets) {
+          if (Number.isFinite(res.daily_limit) && res.daily_limit > 0) {
+            state.greets.dailyLimit = res.daily_limit;
+          }
+          if (Number.isFinite(res.daily_used) && res.daily_used >= 0) {
+            state.greets.dailyUsed = res.daily_used;
+          } else if (state.greets.dailyLimit > 0) {
+            state.greets.dailyUsed = Math.max(Number(state.greets.dailyUsed) || 0, state.greets.dailyLimit);
+          }
+          save(); renderSignals();
+          if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
+        }
         if (
           res.error === 'daily_greet_limit' ||
           res.error === 'already_greeted' ||
           res.error === 'matching_paused' ||
           res.error === 'target_paused'
         ) {
-          showToast(formatGatewayError('send_greet', res.error, res.reason));
+          showToast(formatGatewayError('send_greet', res.error, res.reason, res.field, res));
         } else {
-          showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason), code: diagCode(res) });
+          showToast('err.with_code', { msg: formatGatewayError('send_greet', res.error, res.reason, res.field, res), code: diagCode(res) });
         }
         return false;
+      }
+      if (res.data && state.greets) {
+        if (Number.isFinite(Number(res.data.daily_used))) {
+          state.greets.dailyUsed = Number(res.data.daily_used);
+        }
+        if (Number.isFinite(Number(res.data.daily_limit)) && Number(res.data.daily_limit) > 0) {
+          state.greets.dailyLimit = Number(res.data.daily_limit);
+        }
+        save(); renderSignals();
+        if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
       }
       haptic('success');
       showToast('greet.sent_toast');
