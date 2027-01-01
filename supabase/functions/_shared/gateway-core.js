@@ -211,7 +211,7 @@ function byteLength(str) {
  * 常量时间字符串比较（纯 JS，兼容 Deno 与 Node）。
  * 用于比对内部审核密钥 MOD_SECRET，避免时序侧信道泄露。
  */
-export function constantTimeEqual(a, b) {
+export function modConstantTimeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const ba = textEncoder.encode(a);
   const bb = textEncoder.encode(b);
@@ -2090,7 +2090,7 @@ export function createGatewayHandler(deps) {
       if (
         !configuredModSecret ||
         typeof providedSecret !== "string" ||
-        !constantTimeEqual(providedSecret, configuredModSecret)
+        !modConstantTimeEqual(providedSecret, configuredModSecret)
       ) {
         return {
           status: 401,
