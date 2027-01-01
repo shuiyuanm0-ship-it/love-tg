@@ -181,7 +181,7 @@
         if (!options.allowUnauthed) {
           handleAuthExpired();
         }
-        return { ok: false, error: 'unauthorized', status: 401 };
+        return { ok: false, error: 'unauthorized', reason: body && body.reason, status: 401 };
       }
 
       if (!res.ok || !body || body.ok !== true) {
@@ -859,7 +859,7 @@
     }
     const res = await callGateway('get_me', {}, { allowUnauthed: true, silent: true });
     if (!res.ok) {
-      showTgBanner('登录验证失败，请关闭后重新打开');
+      showTgBanner('登录验证失败，请关闭后重新打开' + (res.reason ? '（' + res.reason + '）' : ''));
       return;
     }
     isAuthed = true;

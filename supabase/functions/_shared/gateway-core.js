@@ -1004,10 +1004,12 @@ export function createGatewayHandler(deps) {
     }
 
     if (!verification || !verification.ok || !verification.user) {
+      const reason = (verification && verification.reason) || "unknown";
+      console.error(`telegram-api auth failed: ${reason}`);
       return {
         status: 401,
         headers: jsonHeaders,
-        body: { ok: false, error: "unauthorized" },
+        body: { ok: false, error: "unauthorized", reason },
       };
     }
 

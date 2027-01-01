@@ -62,11 +62,12 @@ function constantTimeEqual(a: string, b: string): boolean {
 export async function verifyInitData(
   initData: string,
   botToken: string,
-  maxAgeSec = 3600,
+  maxAgeSec = 86400,
 ): Promise<VerifyInitDataResult> {
   if (typeof initData !== "string" || initData.length === 0) {
     return { ok: false, reason: "empty_init_data" };
   }
+  botToken = typeof botToken === "string" ? botToken.trim() : botToken;
   if (typeof botToken !== "string" || botToken.length === 0) {
     return { ok: false, reason: "empty_bot_token" };
   }
@@ -101,16 +102,27 @@ export async function verifyInitData(
   }
 
   entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const dataCheckString = entries.map(([k, v]) => `${k}=${v}`).join("\n");
-
   const secretKey = await hmacSha256(
     textEncoder.encode("WebAppData"),
     botToken,
   );
-  const computedBytes = await hmacSha256(secretKey, dataCheckString);
-  const computedHex = bytesToHex(computedBytes);
-
-  if (!constantTimeEqual(computedHex, hash.toLowerCase())) {
+  // Bot API 8.0+ initData 带 signature 字段；不同客户端/文档对 hash 是否
+  // 包含 signature 说法不一。两种 data-check-string 都试：任一 HMAC 匹配
+  // 即证明持有 bot token 才能伪造，安全性不变。
+  const variants = [
+    entries,
+    entries.filter(([k]) => k !== "signature"),
+  ];
+  let signatureOk = false;
+  for (const variant of variants) {
+    const dcs = variant.map(([k, v]) => `${k}=${v}`).join("\n");
+    const computedHex = bytesToHex(await hmacSha256(secretKey, dcs));
+    if (constantTimeEqual(computedHex, hash.toLowerCase())) {
+      signatureOk = true;
+      break;
+    }
+  }
+  if (!signatureOk) {
     return { ok: false, reason: "invalid_signature" };
   }
 
