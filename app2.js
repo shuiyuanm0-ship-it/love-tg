@@ -4,41 +4,23 @@ function renderHeader(){const el=document.getElementById('headerMood');if(el)el.
 window.renderHeader=renderHeader;
 function renderRegion(){document.getElementById('regionLabel').textContent=te('city',state.region);document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
 let _lastOrbitSig='';
-function hasListenableVoice(s){
-  if(!s)return false;
-  if(s.voiceStatus&&s.voiceStatus!=='approved')return false;
-  return !!(s.voicePath||s.voiceUrl);
-}
 function renderOrbit(force){
   if(force)_lastOrbitSig='';
-  const sl=['os-1','os-2','os-3','os-4'],ol=document.getElementById('onlineText'),box=document.getElementById('orbitSouls'),tgG=state.profile.targetGender||'';
-  if(!ol||!box)return;
+  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls');
+  if(!box)return;
   if(!state.setupDone){
-    const txt=t('orbit.setup_first');
-    if(ol.textContent!==txt)ol.textContent=txt;
     if(_lastOrbitSig!=='__setup__'){_lastOrbitSig='__setup__';box.innerHTML='';}
     return;
   }
   const base=getBasePool(),cityList=pFilter==='city'?base.filter(s=>matchCity(s.city,state.region)):[];
   const relaxed=pFilter==='city'&&!cityList.length&&base.length>0;
   const ls=relaxed?base:getPool();
-  const totalCount=ls.length,voiceCount=ls.filter(hasListenableVoice).length;
   const lang=ssGetLang();
   if(!ls.length){
-    const txt=t('orbit.empty_online');
-    if(ol.textContent!==txt)ol.textContent=txt;
     const emptySig='__empty__'+lang;
     if(_lastOrbitSig!==emptySig){_lastOrbitSig=emptySig;box.innerHTML=`<div class="orbit-empty">${esc(t('orbit.empty_box'))}</div>`;}
     return;
   }
-  const countText=voiceCount===totalCount
-    ?t('orbit.count_voice_only',{voice:voiceCount})
-    :t('orbit.count_online_voice',{total:totalCount,voice:voiceCount});
-  let nextText='';
-  if(relaxed)nextText=t('orbit.relaxed_status',{count:countText});
-  else if(pFilter==='city')nextText=t('orbit.city_locked_status',{city:te('city',state.region),count:countText});
-  else nextText=t('orbit.filter_status',{target:te('target_only',tgG),count:countText});
-  if(ol.textContent!==nextText)ol.textContent=nextText;
   const top=ls.slice(0,4);
   const sig=lang+'::'+top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.avatarUrl||''}|${s.bg||''}`).join(';;');
   // 轨道数据与语言未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
