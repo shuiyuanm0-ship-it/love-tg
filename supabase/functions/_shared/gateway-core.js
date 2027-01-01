@@ -2,6 +2,11 @@
 import { guardMessage } from "./guard-core.js";
 
 export const ALLOWED_ORIGIN = "https://shuiyuanm0-ship-it.github.io";
+export const ALLOWED_ORIGINS = [
+  ALLOWED_ORIGIN,
+  "https://rawcdn.githack.com",
+];
+const ALLOWED_ORIGIN_SET = new Set(ALLOWED_ORIGINS);
 export const MAX_INIT_DATA_BYTES = 16 * 1024;
 export const MAX_BODY_BYTES = 32 * 1024;
 export const VOICE_SIGN_TTL_SEC = 3600;
@@ -12,7 +17,7 @@ export const DAILY_GREET_LIMIT = 10;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
 export const GREET_TZ_OFFSET_MS = 390 * 60 * 1000;
-export const MINI_APP_URL = "https://shuiyuanm0-ship-it.github.io/love-tg/start.html";
+export const MINI_APP_URL = "https://rawcdn.githack.com/shuiyuanm0-ship-it/love-tg/main/start.html";
 export const EXPECTED_BOT_USERNAME = "YinThanBot";
 export const NOTIFY_TIMEOUT_MS = 3000;
 
@@ -408,7 +413,7 @@ function formatPublicPeer(p, fallbackId, includeUsername = false, avatarUrlMap =
 }
 
 /**
- * 计算 CORS 响应头。仅允许 ALLOWED_ORIGIN 或无 Origin 请求。
+ * 计算 CORS 响应头。仅允许 ALLOWED_ORIGINS 白名单或无 Origin 请求，并回显命中 origin。
  * @param {string | null | undefined} origin
  * @returns {{ allowed: boolean, headers: Record<string, string> }}
  */
@@ -422,12 +427,12 @@ export function evaluateCors(origin) {
   if (!origin) {
     return { allowed: true, headers: baseHeaders };
   }
-  if (origin === ALLOWED_ORIGIN) {
+  if (ALLOWED_ORIGIN_SET.has(origin)) {
     return {
       allowed: true,
       headers: {
         ...baseHeaders,
-        "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+        "Access-Control-Allow-Origin": origin,
       },
     };
   }
@@ -2183,8 +2188,46 @@ export function createGatewayHandler(deps) {
           });
         }
 
+        const getMenuRes = await callTgApi("getChatMenuButton", {});
+        steps.push({
+          step: "getChatMenuButton",
+          ok: getMenuRes.ok,
+          status: getMenuRes.status,
+        });
+        const menuResult =
+          getMenuRes.data && isPlainObject(getMenuRes.data.result)
+            ? getMenuRes.data.result
+            : null;
+        const menu = {
+          type:
+            menuResult && typeof menuResult.type === "string"
+              ? menuResult.type
+              : null,
+          text:
+            menuResult && typeof menuResult.text === "string"
+              ? menuResult.text
+              : null,
+          url:
+            menuResult &&
+            menuResult.web_app &&
+            typeof menuResult.web_app.url === "string"
+              ? menuResult.web_app.url
+              : null,
+        };
+
+        if (!getMenuRes.ok || menu.url !== MINI_APP_URL) {
+          return errResult("bot_setup_failed", 502, {
+            username: actualUsername,
+            mini_app_url: MINI_APP_URL,
+            steps,
+            menu,
+          });
+        }
+
         return okResult({
           username: actualUsername,
+          mini_app_url: MINI_APP_URL,
+          menu,
           steps,
         });
       }

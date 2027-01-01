@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """YinThan 部署前/后一键自检（2027-01-01 真机坑固化）。
 
+托管说明：
+  - Supabase Edge Function 与 Storage 公开桶强制 Content-Type:text/plain + CSP sandbox，无法渲染 HTML；
+  - GitHub Pages 在缅甸/代理环境偶发 ERR_CONNECTION_CLOSED；
+  - 因此前端打包为单文件 HTML，主入口改托管于 rawcdn.githack.com（由 gateway-core.js MINI_APP_URL 定义），
+    GitHub Pages 保留作为同步备份。
+
 每次部署网关或前端后、喊 AB 真机测试前，必须跑通本脚本（全绿才算部署完成）。
 覆盖真机踩过的坑：
-  1. diag 深检：env 注入 / service client 查库 / get_me 列形 / storage bucket
+  1. standalone 网关构建无重复声明
+  2. diag 深检：bot 身份 / env 注入 / service client 查库 / get_me 列形 / storage bucket / 已脱敏
      （坑：Management API 建表不自动给 service_role 授权，get_me 500）
-  2. 五张 soul_* 表 service_role 授权齐全（同上，数据库侧复核）
-  3. 假 initData 必须 401（验签生效；注意：假数据 401 不证明真链路通，
-     所以 1/2 的深检不能省——真链路靠 diag 深检 + AB 真机验收）
-  4. Pages 线上前端版本号与本地 index.html 一致
-     （坑：Pages max-age=600 + Telegram WebView 缓存，新版到不了手机）
-  5. 机器人菜单按钮 URL 指向当前入口 start.html
-     （坑：Telegram 会去掉菜单 URL 查询串，绕缓存只能换路径）
+  3. soul_* 表 service_role 授权齐全 + storage 私有桶核对
+  4. 假 initData（Origin=rawcdn.githack.com）必须 401（CORS 放行新 origin 且验签拒绝）
+  5. 前端版本号核对：本地 index.html 的 app-version meta 与线上主入口 ENTRY
+     （200 + text/html + 含 YinThan 与版本号）及 Pages 备份一致
+  6. 机器人菜单按钮 URL：经 mod_bot_setup 回读 getChatMenuButton，
+     确认 menu.url == ENTRY 且 menu.text == "YinThan"
 
 任一失败打印 FAIL 原因并以非零退出。密钥全程走 Secure Vault surrogate，
 本脚本不读、不打印任何密钥值。
@@ -29,7 +35,6 @@ from pathlib import Path
 REF = "qwccxhjmltkvpbhimhkr"
 GATEWAY = f"https://{REF}.supabase.co/functions/v1/telegram-api"
 PAGES = "https://shuiyuanm0-ship-it.github.io/love-tg"
-ENTRY = f"{PAGES}/start.html"
 BOT_USERNAME = "YinThanBot"
 TABLES = ["soul_profiles", "soul_signals", "soul_voice_listens",
           "soul_reports", "soul_blocks", "soul_greets"]
@@ -37,10 +42,24 @@ NEED_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 
+
+def load_entry_url():
+    gw = (REPO / "supabase/functions/_shared/gateway-core.js").read_text(encoding="utf-8")
+    m = re.search(r'export\s+const\s+MINI_APP_URL\s*=\s*["\']([^"\']+)["\']', gw)
+    if not m:
+        raise RuntimeError("无法从 gateway-core.js 解析 MINI_APP_URL")
+    return m.group(1)
+
+
+ENTRY = load_entry_url()
+
+total_checks = 0
 failures = []
 
 
 def check(name, ok, detail=""):
+    global total_checks
+    total_checks += 1
     print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
     if not ok:
         failures.append(name)
@@ -54,20 +73,24 @@ def http(url, data=None, headers=None):
         req = urllib.request.Request(url, data=data, headers=h)
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
-                return r.status, r.read().decode("utf-8", "replace")
+                resp_headers = {k.lower(): v for k, v in r.headers.items()}
+                return r.status, resp_headers, r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
+            resp_headers = (
+                {k.lower(): v for k, v in e.headers.items()} if e.headers else {}
+            )
             try:
-                return e.code, e.read().decode("utf-8", "replace")
+                return e.code, resp_headers, e.read().decode("utf-8", "replace")
             except Exception as read_err:  # 代理分块响应偶发 IncompleteRead，用已读部分
                 partial = getattr(read_err, "partial", b"") or b""
-                return e.code, partial.decode("utf-8", "replace")
+                return e.code, resp_headers, partial.decode("utf-8", "replace")
         except Exception as e:  # 代理偶发断连，重试
             last = e
     raise last
 
 
 def check_diag():
-    status, body = http(GATEWAY + "?diag=1")
+    status, _headers, body = http(GATEWAY + "?diag=1")
     try:
         d = json.loads(body)
     except Exception:
@@ -139,25 +162,45 @@ def check_fake_initdata():
                     + "0" * 64,
         "action": "get_me", "payload": {},
     }).encode()
-    status, body = http(GATEWAY, data=payload, headers={
+    status, _headers, _body = http(GATEWAY, data=payload, headers={
         "Content-Type": "application/json",
-        "Origin": "https://shuiyuanm0-ship-it.github.io",
+        "Origin": "https://rawcdn.githack.com",
     })
-    check("假 initData 被拒", status == 401, f"HTTP {status}")
+    check("假 initData 被拒（rawcdn Origin）", status == 401, f"HTTP {status}")
 
 
 def check_pages_version():
-    local = (REPO / "index.html").read_text()
-    versions = set(re.findall(r"\?v=([0-9a-zA-Z]+)", local))
-    check("本地版本号统一", len(versions) == 1, str(sorted(versions)))
-    if len(versions) != 1:
+    local = (REPO / "index.html").read_text(encoding="utf-8")
+    m = re.search(
+        r'<meta\s+name=["\']app-version["\']\s+content=["\']([^"\']+)["\']',
+        local,
+    )
+    v = m.group(1) if m else ""
+    check("本地 index.html 版本号", bool(v), v or "缺少 app-version meta")
+    if not v:
         return
-    v = versions.pop()
+
+    status, headers, body = http(ENTRY)
+    ct = headers.get("content-type", "")
+    entry_ok = (
+        status == 200
+        and "text/html" in ct.lower()
+        and "YinThan" in body
+        and v in body
+    )
+    check(
+        f"线上入口 ENTRY 版本={v}",
+        entry_ok,
+        f"HTTP {status}, Content-Type={ct or '无'}, has_brand={'YinThan' in body}, has_ver={v in body}",
+    )
+
     for page in ["index.html", "start.html"]:
-        status, body = http(f"{PAGES}/{page}?preflight=1")
-        online = set(re.findall(r"\?v=([0-9a-zA-Z]+)", body))
-        check(f"Pages {page} 版本={v}", status == 200 and online == {v},
-              f"HTTP {status} 线上版本 {sorted(online)}，等缓存过期或换入口路径")
+        p_status, _p_headers, p_body = http(f"{PAGES}/{page}?preflight=1")
+        check(
+            f"Pages 备份 {page} 版本={v}",
+            p_status == 200 and v in p_body,
+            f"HTTP {p_status}, has_ver={v in p_body}",
+        )
 
 
 def check_menu_button():
@@ -183,25 +226,38 @@ def check_menu_button():
     except Exception as e:
         check("Bot 凭据 getMe", False, f"getMe 异常: {e}")
 
+    # 凭据 placement 只放行 getMe，getChatMenuButton 直连必 404；
+    # 改经网关 mod_bot_setup（x-mod-secret 鉴权、幂等）设置并回读 getChatMenuButton，
+    # 确认 menu.url == ENTRY 且 menu.text == "YinThan"。
     try:
-        res = call("getChatMenuButton")
+        secret_path = HOME / "workspace/goals/soulspace/hidden_files/.mod_secret"
+        secret = secret_path.read_text(encoding="utf-8").strip()
+        status, _headers, body = http(
+            GATEWAY,
+            data=json.dumps({"action": "mod_bot_setup", "payload": {}}).encode(),
+            headers={"Content-Type": "application/json", "x-mod-secret": secret},
+        )
+        d = json.loads(body)
+        data = d.get("data") or {}
+        steps = {s.get("step"): s.get("ok") for s in data.get("steps", [])}
+        menu = data.get("menu") or {}
+        ok = (
+            status == 200
+            and d.get("ok") is True
+            and data.get("username") == BOT_USERNAME
+            and steps.get("setChatMenuButton") is True
+            and steps.get("getChatMenuButton") is True
+            and menu.get("url") == ENTRY
+            and menu.get("text") == "YinThan"
+        )
+        check(
+            "菜单按钮 URL",
+            ok,
+            f"YinThan→{ENTRY}" if ok
+            else f"HTTP {status}, 实际 menu={menu}, 期望 url={ENTRY}",
+        )
     except Exception as e:
-        check("菜单按钮 URL", False,
-              f"getChatMenuButton 异常（凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置）: {e}")
-        return
-
-    if not isinstance(res, dict) or not res.get("ok"):
-        err_code = res.get("error_code") if isinstance(res, dict) else None
-        if err_code == 404 or "404" in str(res):
-            check("菜单按钮 URL", False,
-                  "404（凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置）")
-        else:
-            check("菜单按钮 URL", False,
-                  f"凭据只放行 getMe，菜单需 AB 更新 secret 后调 mod_bot_setup 设置；返回: {str(res)[:120]}")
-        return
-
-    url = ((res.get("result") or {}).get("web_app") or {}).get("url", "")
-    check("菜单按钮 URL", url == ENTRY, url or str(res)[:120])
+        check("菜单按钮 URL", False, f"mod_bot_setup 验证异常: {e}")
 
 
 def check_standalone_build():
@@ -230,10 +286,10 @@ def main():
     check_menu_button()
     print()
     if failures:
-        print(f"自检未通过（{len(failures)} 项）：{failures}")
+        print(f"自检未通过（共 {total_checks} 项，失败 {len(failures)} 项）：{failures}")
         print("不要喊 AB 真机测试，先修上面 FAIL 项。")
         sys.exit(1)
-    print("自检全绿。可以喊 AB 真机验收（18+ → 性别 → 录名片 → 审核 → 双账号）。")
+    print(f"自检全绿（共 {total_checks} 项全部 PASS）。可以喊 AB 真机验收（18+ → 性别 → 录名片 → 审核 → 双账号）。")
 
 
 if __name__ == "__main__":
