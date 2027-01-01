@@ -202,20 +202,54 @@ async function playWithWebAudio(buf,seq,onEnded){
   src.start(0);
 }
 function playVoice(key,el,sec,cap,url,opts){
-  haptic();const same=vKey===key;stopAll();if(same)return false;
   const options=opts||{};
+  const isAuto=!!options.isAutoplay;
+  if(!isAuto)haptic();
+  const same=vKey===key;stopAll();if(same)return false;
   if(!url){
-    showToast('err.with_code',{msg:t('voice.play_failed'),code:options.emptyCode||'no_url'});
+    if(!isAuto)showToast('err.with_code',{msg:t('voice.play_failed'),code:options.emptyCode||'no_url'});
     return false;
   }
   const seq=++_playSeq;
-  vKey=key;el.dataset.sec=sec;el.classList.add('playing');
+  vKey=key;el.dataset.sec=sec;
   const b=el.querySelector('.play-btn,.mini-play'),tEl=el.querySelector('.voice-time'),bars=[...el.querySelectorAll('.w-bar,.mini-waves span')];
-  if(b)b.innerHTML=PAUSE;if(cap)cap.classList.add('show');
+  let visualStarted=false;
+  const startVisual=()=>{
+    if(visualStarted||seq!==_playSeq)return;
+    visualStarted=true;
+    el.classList.add('playing');
+    if(b)b.innerHTML=PAUSE;
+    if(cap)cap.classList.add('show');
+    if(typeof options.onStarted==='function'){
+      try{options.onStarted();}catch(e){}
+    }
+    const fallbackMs=Math.max(1,sec||1)*1000,st=Date.now();
+    vTimer=setInterval(()=>{
+      if(seq!==_playSeq)return;
+      let curSec=0,totSec=fallbackMs/1000,hasRealAudio=false;
+      if(myAudio){
+        hasRealAudio=true;
+        curSec=myAudio.currentTime||0;
+        if(isFinite(myAudio.duration)&&myAudio.duration>0)totSec=myAudio.duration;
+      }else if(_playWebAudio){
+        hasRealAudio=true;
+        curSec=Math.max(0,_playWebAudio.ctx.currentTime-_playWebAudio.startAt);
+        if(_playWebAudio.dur>0)totSec=_playWebAudio.dur;
+      }else{
+        curSec=(Date.now()-st)/1000;
+      }
+      const p=Math.min(1,totSec>0?curSec/totSec:0),lit=Math.ceil(p*bars.length);
+      bars.forEach((x,i)=>x.classList.toggle('lit',i<lit));
+      if(tEl)tEl.textContent=fmt(Math.max(0,Math.ceil(totSec-curSec)));
+      if(!hasRealAudio&&!_playFallbackPending&&p>=1)stopAll();
+    },110);
+  };
+  if(!isAuto)startVisual();
   const onEnded=()=>{if(seq===_playSeq)stopAll();};
   const reportFail=(code)=>{
     if(seq!==_playSeq)return;
     stopAll();
+    if(isAuto)return;
     showToast('err.with_code',{msg:t('voice.play_failed'),code:code||'play_err'});
   };
   const startFallback=async (firstCode)=>{
@@ -247,11 +281,13 @@ function playVoice(key,el,sec,cap,url,opts){
       _playBlobUrl=blobUrl;
       try{
         await playWithAudioEl(blobUrl,seq,onEnded);
+        if(seq===_playSeq)startVisual();
       }catch(blobCode){
         if(seq!==_playSeq)return;
         if(blobCode==='autoplay_blocked'){reportFail(blobCode);return;}
         try{
           await playWithWebAudio(buf,seq,onEnded);
+          if(seq===_playSeq)startVisual();
         }catch(waCode){
           reportFail(blobCode||waCode||firstCode);
         }
@@ -262,29 +298,10 @@ function playVoice(key,el,sec,cap,url,opts){
       if(seq===_playSeq)_playFallbackPending=false;
     }
   };
-  playWithAudioEl(url,seq,onEnded).catch(startFallback);
-  const fallbackMs=Math.max(1,sec||1)*1000,st=Date.now();
-  vTimer=setInterval(()=>{
-    if(seq!==_playSeq)return;
-    let curSec=0,totSec=fallbackMs/1000,hasRealAudio=false;
-    if(myAudio){
-      hasRealAudio=true;
-      curSec=myAudio.currentTime||0;
-      if(isFinite(myAudio.duration)&&myAudio.duration>0)totSec=myAudio.duration;
-    }else if(_playWebAudio){
-      hasRealAudio=true;
-      curSec=Math.max(0,_playWebAudio.ctx.currentTime-_playWebAudio.startAt);
-      if(_playWebAudio.dur>0)totSec=_playWebAudio.dur;
-    }else{
-      curSec=(Date.now()-st)/1000;
-    }
-    const p=Math.min(1,totSec>0?curSec/totSec:0),lit=Math.ceil(p*bars.length);
-    bars.forEach((x,i)=>x.classList.toggle('lit',i<lit));
-    if(tEl)tEl.textContent=fmt(Math.max(0,Math.ceil(totSec-curSec)));
-    if(!hasRealAudio&&!_playFallbackPending&&p>=1)stopAll();
-  },110);
+  playWithAudioEl(url,seq,onEnded).then(()=>{if(seq===_playSeq)startVisual();},startFallback);
   return true;
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
 function isAgeConfirmed(){try{return localStorage.getItem('ss_age_ok')==='1';}catch(e){return false;}}
 function openAgeModal(){
   ageModalOpen=true;
@@ -295,8 +312,10 @@ function confirmAge18(){
   try{localStorage.setItem('ss_age_ok','1');}catch(e){}
   ageModalOpen=false;closeModal(true);
   if(!state.setupDone)openOnboardSheet();
+  else if(typeof renderOrbit==='function')renderOrbit(true);
 }
 function openModal(h,lock=false,rerenderFn=null){
+  stopAll();
   modalLocked=!!lock;
   _activeModalRerender=typeof rerenderFn==='function'?rerenderFn:null;
   document.getElementById('modalBody').innerHTML=h;
@@ -316,10 +335,12 @@ function closeModal(force=false){
   if(typeof window._ssRevokeEditPreview==='function')window._ssRevokeEditPreview();
   document.getElementById('modalMask').classList.remove('show');
   document.body.classList.remove('modal-open');
+  const pv=document.getElementById('view-planet');
   if(window._orbitPendingRender){
     window._orbitPendingRender=false;
-    const pv=document.getElementById('view-planet');
     if(pv&&pv.classList.contains('active')&&typeof renderOrbit==='function')renderOrbit();
+  }else if(pv&&pv.classList.contains('active')&&typeof window.ssSyncPlanetActiveSoul==='function'){
+    window.ssSyncPlanetActiveSoul();
   }
 }
 let pendingBlock=null;
@@ -335,6 +356,7 @@ function confirmBlockUser(soulId,tgId,name){
 function doBlockPending(){
   if(!pendingBlock)return;
   const {soulId,tgId}=pendingBlock;pendingBlock=null;haptic('success');
+  closeModal();
   if(tgId&&typeof window.ssBlockUser==='function'){
     window.ssBlockUser(tgId);
     if(soulId&&!state.blocked.includes(soulId)){state.blocked.push(soulId);save();}
@@ -348,7 +370,7 @@ function doBlockPending(){
     }
     save();renderOrbit();renderSignals();renderMe();
   }
-  closeModal();showToast('block.done_toast');
+  showToast('block.done_toast');
 }
 function resolveToastText(spec){
   if(!spec)return '';

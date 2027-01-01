@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <meta name="app-version" content="20270101t" />
+  <meta name="app-version" content="20270101u" />
   <title>YinThan</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="style1.css?v=20270101t" />
-  <link rel="stylesheet" href="style2.css?v=20270101t" />
+  <link rel="stylesheet" href="style1.css?v=20270101u" />
+  <link rel="stylesheet" href="style2.css?v=20270101u" />
 </head>
 <body>
   <div class="nebula">
@@ -117,81 +117,9 @@
             <span class="caret">▾</span>
           </button>
         </div>
-        <div class="planet-stage">
-          <div class="orbit" id="orbitBox">
-            <div class="ring ring-1"></div><div class="ring ring-2"></div><div class="ring ring-3"></div>
-            <svg class="ring core-headset" viewBox="0 0 200 200" aria-hidden="true">
-              <defs>
-                <linearGradient id="hdBand" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#a7f3d0"/>
-                  <stop offset="50%" stop-color="#5eead4"/>
-                  <stop offset="100%" stop-color="#99f6e4"/>
-                </linearGradient>
-                <linearGradient id="hdCup" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#f0fdfa"/>
-                  <stop offset="48%" stop-color="#5eead4"/>
-                  <stop offset="100%" stop-color="#14b8a6"/>
-                </linearGradient>
-                <linearGradient id="hdCupInner" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#99f6e4"/>
-                  <stop offset="100%" stop-color="#0d9488"/>
-                </linearGradient>
-              </defs>
-              <!-- Headphone outer arch -->
-              <path d="M35 104 C35 30, 165 30, 165 104" fill="none" stroke="#e0f2fe" stroke-width="11" stroke-linecap="round" opacity="0.92"/>
-              <path d="M39 102 C39 36, 161 36, 161 102" fill="none" stroke="url(#hdBand)" stroke-width="7.5" stroke-linecap="round"/>
-              <!-- Top cushion highlight -->
-              <path d="M72 41 C90 35, 110 35, 128 41" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
-              <!-- Left earcup -->
-              <rect x="22" y="84" width="20" height="40" rx="10" fill="url(#hdCup)" stroke="#ecfeff" stroke-width="1.6"/>
-              <rect x="26" y="92" width="10" height="24" rx="5" fill="url(#hdCupInner)" opacity="0.85"/>
-              <!-- Right earcup with music note -->
-              <rect x="158" y="84" width="20" height="40" rx="10" fill="url(#hdCup)" stroke="#ecfeff" stroke-width="1.6"/>
-              <rect x="164" y="92" width="10" height="24" rx="5" fill="url(#hdCupInner)" opacity="0.85"/>
-              <path d="M167.5 109 v-8 l5.5 -1.4 v7.2" fill="none" stroke="#f0fdfa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="166.5" cy="109.2" r="1.6" fill="#f0fdfa"/>
-              <circle cx="172" cy="107.2" r="1.6" fill="#f0fdfa"/>
-              <!-- Cute floating sparkles around planet -->
-              <path d="M24 54 L25.6 58.2 L29.8 59.8 L25.6 61.4 L24 65.6 L22.4 61.4 L18.2 59.8 L22.4 58.2 Z" fill="#a7f3d0" opacity="0.85"/>
-              <path d="M178 52 L179.3 55.4 L182.7 56.7 L179.3 58 L178 61.4 L176.7 58 L173.3 56.7 L176.7 55.4 Z" fill="#c4b5fd" opacity="0.85"/>
-              <circle cx="168" cy="146" r="2.8" fill="#a78bfa" opacity="0.65"/>
-              <circle cx="34" cy="148" r="2.2" fill="#5eead4" opacity="0.7"/>
-            </svg>
-            <div id="orbitSouls"></div>
-            <button class="core-btn" onclick="startMatch()">
-              <svg class="core-face" viewBox="0 0 120 120" aria-hidden="true">
-                <!-- Soft planet craters -->
-                <circle cx="26" cy="34" r="7" fill="#0d9488" opacity="0.14"/>
-                <circle cx="94" cy="36" r="5.5" fill="#0d9488" opacity="0.13"/>
-                <circle cx="88" cy="88" r="8" fill="#0f766e" opacity="0.14"/>
-                <circle cx="24" cy="80" r="4.5" fill="#0f766e" opacity="0.12"/>
-                <circle cx="66" cy="18" r="4" fill="#ffffff" opacity="0.22"/>
-                <!-- Cute happy eyes -->
-                <path d="M39 40 Q44 33 49 40" fill="none" stroke="#064e3b" stroke-width="3" stroke-linecap="round"/>
-                <path d="M71 40 Q76 33 81 40" fill="none" stroke="#064e3b" stroke-width="3" stroke-linecap="round"/>
-                <!-- Rosy blush cheeks -->
-                <ellipse cx="34" cy="46.5" rx="6" ry="3.3" fill="#fb7185" opacity="0.52"/>
-                <ellipse cx="86" cy="46.5" rx="6" ry="3.3" fill="#fb7185" opacity="0.52"/>
-                <!-- Cute happy open smile -->
-                <path d="M53.5 43 Q60 52 66.5 43 Z" fill="#064e3b"/>
-                <path d="M56.5 46.8 Q60 49.5 63.5 46.8" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-              <span class="core-text">
-                <span id="coreTitle" data-i18n="planet.core_title"></span>
-                <span class="core-sub" id="coreSub" data-i18n="planet.core_sub"></span>
-              </span>
-            </button>
-          </div>
-          <button class="blind-banner" onclick="openVoiceBlindBox()">
-            <div class="blind-left">
-              <div class="entry-icon"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg></div>
-              <div class="blind-text">
-                <div class="entry-title" data-i18n="planet.blind_title"></div>
-                <div class="entry-desc" data-i18n="planet.blind_desc"></div>
-              </div>
-            </div>
-            <span class="blind-go" data-i18n="planet.blind_go"></span>
-          </button>
+        <div class="swipe-stage" id="swipeStage">
+          <div class="swipe-deck" id="swipeDeck"></div>
+          <div class="swipe-controls" id="swipeControls"></div>
         </div>
       </section>
       <section class="view" id="view-signals">
@@ -255,11 +183,11 @@
   </div>
   <div class="mask" id="modalMask" onclick="if(event.target===this&&!modalLocked)closeModal()"><div class="sheet" id="modalBody"></div></div>
   <div class="toast" id="toast"></div>
-  <script src="lang.js?v=20270101t"></script>
-  <script src="guard.js?v=20270101t"></script>
-  <script src="app1.js?v=20270101t"></script>
-  <script src="app2.js?v=20270101t"></script>
-  <script src="app3.js?v=20270101t"></script>
-  <script src="db.js?v=20270101t"></script>
+  <script src="lang.js?v=20270101u"></script>
+  <script src="guard.js?v=20270101u"></script>
+  <script src="app1.js?v=20270101u"></script>
+  <script src="app2.js?v=20270101u"></script>
+  <script src="app3.js?v=20270101u"></script>
+  <script src="db.js?v=20270101u"></script>
 </body>
 </html>

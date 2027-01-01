@@ -1,51 +1,9 @@
 function cancelMatchTimers(){
   if(matchTimer){clearTimeout(matchTimer);matchTimer=null;}
   if(nextMatchTimer){clearTimeout(nextMatchTimer);nextMatchTimer=null;}
-  if(matching){
-    matching=false;
-    const box=document.getElementById('orbitBox');if(box)box.classList.remove('scanning');
-    const ct=document.getElementById('coreTitle'),cs=document.getElementById('coreSub');
-    if(ct)ct.textContent=t('planet.core_title');
-    if(cs)cs.textContent=t('planet.core_sub');
-  }
+  matching=false;
 }
-function startMatch(){
-  if(matching)return;if(!isAgeConfirmed())return openAgeModal();if(!state.setupDone)return openOnboardSheet();
-  const pool=getPool();if(!pool.length)return showToast('match.empty_pool');
-  cancelMatchTimers();
-  matching=true;haptic('medium');const box=document.getElementById('orbitBox');if(box)box.classList.add('scanning');
-  document.getElementById('coreTitle').textContent=t('match.scanning_title');
-  document.getElementById('coreSub').textContent=t('match.scanning_sub',{gender:te('gender',state.profile.targetGender)});
-  matchTimer=setTimeout(()=>{
-    matchTimer=null;matching=false;
-    if(box)box.classList.remove('scanning');
-    document.getElementById('coreTitle').textContent=t('planet.core_title');
-    document.getElementById('coreSub').textContent=t('planet.core_sub');
-    const pv=document.getElementById('view-planet');
-    if(!pv||!pv.classList.contains('active')||document.body.classList.contains('modal-open'))return;
-    const freshPool=getPool();
-    if(!freshPool.length)return showToast('match.empty_pool');
-    const pk=freshPool[Math.floor(Math.random()*freshPool.length)];
-    haptic('success');openSoulCard(pk,false);
-  },850);
-}
-function onCardNextClick(){
-  closeModal();
-  if(nextMatchTimer){clearTimeout(nextMatchTimer);nextMatchTimer=null;}
-  nextMatchTimer=setTimeout(()=>{
-    nextMatchTimer=null;
-    const pv=document.getElementById('view-planet');
-    if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open'))startMatch();
-  },160);
-}
-function openVoiceBlindBox(){
-  if(!isAgeConfirmed())return openAgeModal();if(!state.setupDone)return openOnboardSheet();
-  cancelMatchTimers();
-  const tgG=state.profile.targetGender,pool=SOULS.filter(s=>!state.blocked.includes(s.id)&&(!tgG||s.gender===tgG));
-  if(!pool.length)return showToast('match.empty_pool');
-  haptic('medium');openSoulCard(pool[Math.floor(Math.random()*pool.length)],true);
-}
-function openSoulById(id,bl){const s=SOULS.find(x=>x.id===id);if(s){haptic();openSoulCard(s,bl);}}
+function openSoulById(id){const s=SOULS.find(x=>x.id===id);if(s){haptic();openSoulCard(s);}}
 function renderCardHeartBtn(s){
   const gs=getGreetStateForPeer(s&&s.tgId);
   if(gs.status==='exchanged')return `<button class="btn-primary btn-heart exchanged" id="cardHeartBtn" onclick="onCardExchangedClick()">❤️ <span>${esc(t('greet.exchanged'))}</span></button>`;
@@ -63,27 +21,27 @@ function renderCardQuotaHtml(){
   return `<div class="card-quota-tip" id="cardQuotaTip">${esc(window.formatGreetQuotaText())}</div>`;
 }
 window.ssUpdateCardQuota=function(){
+  if(typeof window.formatGreetQuotaText!=='function')return;
+  const txt=window.formatGreetQuotaText();
   const el=document.getElementById('cardQuotaTip');
-  if(el&&typeof window.formatGreetQuotaText==='function'){
-    el.textContent=window.formatGreetQuotaText();
-  }
+  if(el)el.textContent=txt;
+  const sw=document.getElementById('swipeQuotaTip');
+  if(sw)sw.textContent=txt;
 };
-function openSoulCard(s,bl){
-  activeSoul=s;isBlind=!!bl;stopAll();
+function openSoulCard(s){
+  activeSoul=s;isBlind=false;stopAll();
   const bars=WH.map((h,i)=>`<span class="w-bar" style="height:${h}px;animation-delay:${(i%5)*.08}s"></span>`).join('');
-  const nameHtml=isBlind
-    ?esc(t('card.blind_name',{gender:te('gender',s.gender)}))
-    :`<span data-i18n-user="1">${esc(te('name',s.name))}</span>${gTag(s.gender)}`;
-  const bioInfo=isBlind?{text:t('card.blind_hint'),isUser:false}:formatCardBio(s);
-  const actionsHtml=isBlind
-    ?`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.change_voice'))}</button><button class="btn-primary" onclick="revealBlind()">${esc(t('card.reveal_soul'))}</button>`
-    :`<button class="btn-secondary" onclick="onCardNextClick()">${esc(t('card.next_one'))}</button>${renderCardHeartBtn(s)}`;
-  const quotaHtml=isBlind?'':renderCardQuotaHtml();
+  const nameHtml=`<span data-i18n-user="1">${esc(te('name',s.name))}</span>${gTag(s.gender)}`;
+  const bioInfo=formatCardBio(s);
+  const actionsHtml=`<button class="btn-secondary" onclick="closeModal()">${esc(t('common.close'))}</button>${renderCardHeartBtn(s)}`;
+  const quotaHtml=renderCardQuotaHtml();
   const hasVoice=!!(s&&(s.voicePath||s.voiceUrl));
   const voiceSecDisp=hasVoice?fmt(s.sec):esc(t('card.no_voice'));
-  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl ${isBlind?'avatar-blur':''}" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}</div><div class="voice-player" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div>${quotaHtml}</div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul,isBlind);});
+  const subHtml=typeof renderSwipeSubHtml==='function'?renderSwipeSubHtml(s):`${esc(te('city',s.city))} · ${esc(te('mood',s.planet))}`;
+  openModal(`<div class="handle"></div><div class="sheet-top-left"><button class="sheet-report" onclick="openReportSheet()">${esc(t('report.btn'))}</button><button class="sheet-block" onclick="confirmBlockActiveSoul()">${esc(t('block.btn'))}</button></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="match-hero"><div class="avatar-badge-wrap"><div class="avatar-xl" id="cardAv" style="background:${safeBg(s.bg)};margin-bottom:0">${avatarInner(s.avatar,s.avatarUrl)}</div></div><div class="match-name" id="cardNm">${nameHtml}</div><div class="match-sub" id="cardSub">${subHtml}</div><div class="voice-player swipe-voice" id="soulVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSoulVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${voiceSecDisp}</span></div><div class="match-quote" id="cardQt"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="sheet-actions" id="cardAc">${actionsHtml}</div>${quotaHtml}</div>`,false,()=>{if(activeSoul)openSoulCard(activeSoul);});
 }
 window.ssSyncOpenCard=function(s){
+  if(s&&typeof window.ssSyncSwipeCard==='function')window.ssSyncSwipeCard(s);
   if(!s||!activeSoul||Number(activeSoul.tgId)!==Number(s.tgId))return;
   if(!document.body.classList.contains('modal-open'))return;
   const vp=document.getElementById('soulVP');
@@ -93,11 +51,10 @@ window.ssSyncOpenCard=function(s){
     const vt=vp.querySelector('.voice-time');
     if(vt)vt.textContent=hasVoice?fmt(s.sec):t('card.no_voice');
   }
-  if(isBlind)return;
   const nm=document.getElementById('cardNm');
   if(nm)nm.innerHTML=`<span data-i18n-user="1">${esc(te('name',s.name))}</span>${gTag(s.gender)}`;
   const sub=document.getElementById('cardSub');
-  if(sub)sub.textContent=`${te('city',s.city)} · ${te('mood',s.planet)}`;
+  if(sub){if(typeof renderSwipeSubHtml==='function')sub.innerHTML=renderSwipeSubHtml(s);else sub.textContent=`${te('city',s.city)} · ${te('mood',s.planet)}`;}
   const av=document.getElementById('cardAv');
   if(av)av.innerHTML=avatarInner(s.avatar,s.avatarUrl);
   const qt=document.getElementById('cardQt');
@@ -118,33 +75,20 @@ function openReportSheet(){
   openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('report.title',{name:te('name',activeSoul.name)}))}</div><div class="report-note">${esc(t('report.note'))}</div><div class="ice-list">${keys.map((k,i)=>`<button class="ice-item" onclick="submitReport(${i})">${esc(t(k))}</button>`).join('')}</div><button class="btn-secondary" onclick="confirmBlockActiveSoul()">${esc(t('block.direct_btn'))}</button>`,false,()=>{if(activeSoul)openReportSheet();});
 }
 function submitReport(i){
-  if(!activeSoul)return;haptic('success');
-  if(!state.blocked.includes(activeSoul.id))state.blocked.push(activeSoul.id);
-  if(state.greets&&activeSoul.tgId){
-    const tid=Number(activeSoul.tgId);
+  if(!activeSoul)return;
+  const peer=activeSoul;
+  haptic('success');
+  if(!state.blocked.includes(peer.id))state.blocked.push(peer.id);
+  if(state.greets&&peer.tgId){
+    const tid=Number(peer.tgId);
     state.greets.received=(state.greets.received||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
     state.greets.sent=(state.greets.sent||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
     state.greets.exchanged=(state.greets.exchanged||[]).filter(g=>!(g&&g.peer&&Number(g.peer.tg_id)===tid));
   }
-  save();renderOrbit();renderSignals();closeModal();
+  save();closeModal();renderOrbit();renderSignals();
   showToast(i===3?'report.muted_toast':'report.done_toast');
 }
-function toggleSoulVoice(){const el=document.getElementById('soulVP');if(activeSoul&&el)playVoice('s_'+activeSoul.id,el,activeSoul.sec,null,null);}
-function revealBlind(){
-  if(!activeSoul)return;haptic('success');isBlind=false;
-  const av=document.getElementById('cardAv');if(av)av.classList.remove('avatar-blur');
-  document.getElementById('cardNm').innerHTML=`<span data-i18n-user="1">${esc(te('name',activeSoul.name))}</span>${gTag(activeSoul.gender)}`;
-  const bioInfo=formatCardBio(activeSoul);
-  const qt=document.getElementById('cardQt');
-  if(qt){
-    qt.textContent=bioInfo.text;
-    if(bioInfo.isUser)qt.setAttribute('data-i18n-user','1');
-    else qt.removeAttribute('data-i18n-user');
-  }
-  document.getElementById('cardAc').innerHTML=`<button class="btn-secondary" onclick="openVoiceBlindBox()">${esc(t('card.draw_again'))}</button>${renderCardHeartBtn(activeSoul)}`;
-  const ac=document.getElementById('cardAc');
-  if(ac&&!document.getElementById('cardQuotaTip'))ac.insertAdjacentHTML('afterend',renderCardQuotaHtml());
-}
+function toggleSoulVoice(){const el=document.getElementById('soulVP');if(activeSoul&&el)playVoice('s_'+activeSoul.id,el,activeSoul.sec,null,activeSoul.voiceUrl||null);}
 async function onSendHeartGreet(){
   if(!activeSoul)return;
   if(state.profile&&state.profile.isVisible===false){
@@ -210,7 +154,7 @@ function openGreetPeerCard(tgId){
   const tid=Number(tgId);
   if(!Number.isFinite(tid)||tid<=0)return;
   const existing=SOULS.find(x=>Number(x.tgId)===tid);
-  if(existing){haptic();openSoulCard(existing,false);return;}
+  if(existing){haptic();openSoulCard(existing);return;}
   const greets=state.greets||{};
   const all=[...(greets.received||[]),...(greets.sent||[]),...(greets.exchanged||[])];
   const hit=all.find(g=>g&&g.peer&&Number(g.peer.tg_id)===tid);
@@ -226,7 +170,7 @@ function openGreetPeerCard(tgId){
   if(soulObj.voicePath&&typeof window.ssSignVoice==='function'){
     window.ssSignVoice(soulObj.voicePath).then(u=>{if(u)soulObj.voiceUrl=u;}).catch(()=>{});
   }
-  haptic();openSoulCard(soulObj,false);
+  haptic();openSoulCard(soulObj);
 }
 function stopMyRecord(cancel){
   if(!isRec&&!recStarting)return;

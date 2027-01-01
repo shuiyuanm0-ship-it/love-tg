@@ -11,6 +11,7 @@
     'common.soul_num': { zh: '灵魂 {num}', en: 'Soul {num}', my: 'Soul {num}' }, // AB校对
     'common.save': { zh: '保存', en: 'Save', my: 'သိမ်းမယ်' },
     'common.cancel': { zh: '取消', en: 'Cancel', my: 'Cancel' },
+    'common.close': { zh: '关闭', en: 'Close', my: 'ပိတ်မယ်' },
     'common.confirm': { zh: '确定', en: 'Confirm', my: 'OK' },
     'common.no_username_tip': {
       zh: '你尚未设置 Telegram 用户名，请前往 Telegram「设置 → 用户名」设置，方便交换后联系',
@@ -55,6 +56,19 @@
     'planet.blind_title': { zh: '声音盲盒', en: 'Voice Blind Box', my: 'Voice Blind Box' },
     'planet.blind_desc': { zh: '先听声线，心动再揭晓', en: 'Hear the voice first, reveal if it clicks', my: 'အသံအရင်နားထောင်၊ ကြိုက်မှဖွင့်ကြည့်' },
     'planet.blind_go': { zh: '抽一个', en: 'Try One', my: 'Try One' },
+
+    // 星球刷卡流
+    'swipe.next_btn': { zh: '下一个', en: 'Next', my: 'Next' },
+    'swipe.like_btn': { zh: '喜欢', en: 'Like', my: 'ကြိုက်တယ်' },
+    'swipe.mute_label': { zh: '静音', en: 'Mute', my: 'အသံပိတ်' },
+    'swipe.unmute_label': { zh: '取消静音', en: 'Unmute', my: 'အသံဖွင့်' },
+    'swipe.done_title': { zh: '这一轮都刷完啦', en: 'You have seen everyone for now', my: 'ဒီတစ်ပတ်လုံး ကြည့်ပြီးသွားပြီ' },
+    'swipe.done_desc': { zh: '可以再刷一遍，也可以录好声音名片或叫朋友一起来玩', en: 'Browse again, record your voice card, or invite a friend to join', my: 'ပြန်ကြည့်လို့ရသလို ကိုယ့် Voice Card သွင်းထားပြီး သူငယ်ချင်းလည်း Invite လုပ်လို့ရတယ်' },
+    'swipe.replay_btn': { zh: '再刷一遍', en: 'Browse Again', my: 'ပြန်ကြည့်မယ်' },
+    'swipe.badge_like': { zh: '喜欢', en: 'LIKE', my: 'ကြိုက်တယ်' },
+    'swipe.badge_next': { zh: '跳过', en: 'SKIP', my: 'ကျော်မယ်' },
+    'swipe.muted_toast': { zh: '已静音', en: 'Muted', my: 'အသံပိတ်လိုက်ပြီ' },
+    'swipe.unmuted_toast': { zh: '已开启声音', en: 'Sound on', my: 'အသံဖွင့်လိုက်ပြီ' },
 
     // 轨道状态动态模板
     'orbit.setup_first': { zh: '请先完成匹配偏好设置', en: 'Please set your match preferences first', my: 'တွေ့ချင်တဲ့သူ အရင်ရွေးထားနော်' },

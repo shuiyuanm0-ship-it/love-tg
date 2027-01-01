@@ -1,4 +1,4 @@
-function switchTab(tab){if(isRec||recStarting)stopMyRecord(true);if(typeof cancelMatchTimers==='function')cancelMatchTimers();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));const targetView=document.getElementById('view-'+tab);if(targetView)targetView.classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='planet'){renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(tab==='signals')renderSignals();if(tab==='me')renderMe();}
+function switchTab(tab){if(isRec||recStarting)stopMyRecord(true);if(typeof cancelMatchTimers==='function')cancelMatchTimers();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));const targetView=document.getElementById('view-'+tab);if(targetView)targetView.classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='planet'){_planetJustActivated=true;renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(tab==='signals')renderSignals();if(tab==='me')renderMe();}
 function setPlanetFilter(f,el){haptic();pFilter=f==='city'?'city':'all';document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===pFilter));renderRegion();renderOrbit();}
 function renderHeader(){const el=document.getElementById('headerMood');if(el)el.textContent=te('mood',state.profile.mood);}
 window.renderHeader=renderHeader;
@@ -14,37 +14,494 @@ function inviteFriendToYinThan(){
   window.open(shareUrl,'_blank','noopener');
 }
 window.inviteFriendToYinThan=inviteFriendToYinThan;
-let _lastOrbitSig='';
-function renderOrbit(force){
-  if(force)_lastOrbitSig='';
-  const sl=['os-1','os-2','os-3','os-4'],box=document.getElementById('orbitSouls'),orbitBox=document.getElementById('orbitBox');
-  if(!box)return;
-  if(!state.setupDone){
-    if(orbitBox)orbitBox.classList.remove('is-empty');
-    if(_lastOrbitSig!=='__setup__'){_lastOrbitSig='__setup__';box.innerHTML='';}
+
+const SWIPE_MUTE_KEY='yinthan_muted';
+let swipeMuted=(()=>{try{return localStorage.getItem(SWIPE_MUTE_KEY)==='1';}catch(e){return false;}})();
+let swipeQueue=[];
+let swipeSkipped=new Set();
+let swipeCurrentId=null;
+let swipeRenderedId=null;
+let swipeRenderedMode='';
+let swipeRenderedLang='';
+let swipeFilterKey='';
+let _planetJustActivated=false;
+let _swipeLikeInFlight=false;
+let _swipeCardAvSig='';
+const _preloadedImgs=new Set();
+let _preloadAudio=null;
+let _preloadedVoiceUrl='';
+
+function isSwipeMuted(){return !!swipeMuted;}
+window.isSwipeMuted=isSwipeMuted;
+
+function getSwipePool(){
+  if(!state.setupDone)return [];
+  const base=getBasePool();
+  const cityList=pFilter==='city'?base.filter(s=>matchCity(s.city,state.region)):[];
+  const relaxed=pFilter==='city'&&!cityList.length&&base.length>0;
+  return relaxed?base:getPool();
+}
+
+function getCurrentSwipeSoul(){
+  if(!swipeCurrentId)return null;
+  return SOULS.find(s=>s&&s.id===swipeCurrentId)||null;
+}
+window.ssGetCurrentSwipeSoul=getCurrentSwipeSoul;
+
+function syncPlanetActiveSoul(){
+  const pv=document.getElementById('view-planet');
+  if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open')){
+    activeSoul=getCurrentSwipeSoul();
+  }
+}
+window.ssSyncPlanetActiveSoul=syncPlanetActiveSoul;
+
+function canAutoplaySwipe(s){
+  if(!s||swipeMuted)return false;
+  if(!isAgeConfirmed()||!state.setupDone)return false;
+  if(document.hidden||document.body.classList.contains('modal-open'))return false;
+  if(isRec||recStarting)return false;
+  const pv=document.getElementById('view-planet');
+  if(!pv||!pv.classList.contains('active'))return false;
+  return !!(s.voicePath||s.voiceUrl);
+}
+
+function preloadVoiceUrl(url){
+  if(!url||url===_preloadedVoiceUrl)return;
+  _preloadedVoiceUrl=url;
+  try{
+    if(!_preloadAudio){
+      _preloadAudio=new Audio();
+      _preloadAudio.preload='auto';
+    }
+    _preloadAudio.src=url;
+    try{_preloadAudio.load();}catch(e){}
+  }catch(e){}
+}
+
+function preloadSwipeSoul(s){
+  if(!s)return;
+  const imgUrl=safeAvatarUrl(s.avatarUrl);
+  if(imgUrl&&!_preloadedImgs.has(imgUrl)){
+    if(_preloadedImgs.size>=24)_preloadedImgs.clear();
+    _preloadedImgs.add(imgUrl);
+    try{const im=new Image();im.src=imgUrl;}catch(e){}
+  }
+  if(s.voiceUrl){
+    preloadVoiceUrl(s.voiceUrl);
+  }else if(s.voicePath&&typeof window.ssSignVoice==='function'){
+    const vp=s.voicePath;
+    window.ssSignVoice(vp,{notifyError:false}).then(u=>{
+      if(u){
+        s.voiceUrl=u;
+        const nextId=swipeQueue.length>1?swipeQueue[1]:null;
+        if(nextId===s.id)preloadVoiceUrl(u);
+      }
+    }).catch(()=>{});
+  }
+}
+
+function playSwipeCardVoice(s,isAutoplay){
+  const el=document.getElementById('swipeVP');
+  if(!s||!el)return;
+  if(typeof window.ssPlaySoulVoice==='function'){
+    window.ssPlaySoulVoice(s,el,{isAutoplay:!!isAutoplay,mode:'swipe'});
     return;
   }
-  const base=getBasePool(),cityList=pFilter==='city'?base.filter(s=>matchCity(s.city,state.region)):[];
-  const relaxed=pFilter==='city'&&!cityList.length&&base.length>0;
-  const ls=relaxed?base:getPool();
+  if(!s.voicePath&&!s.voiceUrl){
+    if(!isAutoplay)showToast('voice.no_voice');
+    return;
+  }
+  playVoice('s_'+s.id,el,s.sec,null,s.voiceUrl||null,{isAutoplay:!!isAutoplay});
+}
+
+function toggleSwipeVoice(){
+  const cur=getCurrentSwipeSoul();
+  if(!cur)return;
+  playSwipeCardVoice(cur,false);
+}
+
+const MUTE_ICO_ON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="sr-only" aria-hidden="true">🔊</span>';
+const MUTE_ICO_OFF='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg><span class="sr-only" aria-hidden="true">🔇</span>';
+const PIN_ICO='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>';
+const SWIPE_PHOTO_DECOR='<svg class="swipe-photo-decor" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="spHalo" cx="50%" cy="54%" r="44%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="48%" stop-color="#5eead4" stop-opacity="0.14"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></radialGradient><linearGradient id="spRing" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#99f6e4" stop-opacity="0.58"/><stop offset="50%" stop-color="#ffffff" stop-opacity="0.22"/><stop offset="100%" stop-color="#c4b5fd" stop-opacity="0.55"/></linearGradient></defs><circle cx="160" cy="130" r="88" fill="url(#spHalo)"/><circle cx="160" cy="130" r="68" fill="none" stroke="url(#spRing)" stroke-width="1.2" stroke-dasharray="3 5" opacity="0.65"/><ellipse cx="160" cy="134" rx="98" ry="26" transform="rotate(-14 160 134)" fill="none" stroke="url(#spRing)" stroke-width="1.35" opacity="0.5"/><path d="M84 74 L86 80 L92 82 L86 84 L84 90 L82 84 L76 82 L82 80 Z" fill="#fef08a" opacity="0.72"/><path d="M242 88 L243.8 93 L249 94.8 L243.8 96.6 L242 101.6 L240.2 96.6 L235 94.8 L240.2 93 Z" fill="#99f6e4" opacity="0.78"/><path d="M226 176 L227.3 179.6 L231 181 L227.3 182.4 L226 186 L224.7 182.4 L221 181 L224.7 179.6 Z" fill="#e9d5ff" opacity="0.68"/><circle cx="96" cy="170" r="2.2" fill="#ffffff" opacity="0.55"/><circle cx="250" cy="146" r="1.8" fill="#fef08a" opacity="0.6"/><circle cx="68" cy="126" r="1.6" fill="#a5f3fc" opacity="0.5"/></svg>';
+const EMPTY_ICO_PLANET='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10" ry="3.6" transform="rotate(-22 12 12)"/></svg>';
+const EMPTY_ICO_DONE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>';
+const EMPTY_ICO_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 5.6a5.2 5.2 0 0 0-7.4 0L12 6.6l-1-1a5.2 5.2 0 0 0-7.4 7.4l1 1L12 21l7.4-7 1-1a5.2 5.2 0 0 0 0-7.4z"/></svg>';
+const EMPTY_ICO_SENT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+const EMPTY_ICO_CHAT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>';
+const EMPTY_ICO_WAVE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16"/><path d="M8 8v8"/><path d="M16 8v8"/><path d="M4 11v2"/><path d="M20 11v2"/></svg>';
+
+function swipePhotoMediaHtml(s){
+  const url=safeAvatarUrl(s&&s.avatarUrl);
+  const img=url?`<img class="av-img" src="${esc(url)}" alt="" loading="lazy" onload="this.closest('.swipe-photo')&&this.closest('.swipe-photo').classList.add('has-photo')" onerror="this.closest('.swipe-photo')&&this.closest('.swipe-photo').classList.remove('has-photo');this.remove()" />`:'';
+  return `${img}<span class="swipe-emoji" aria-hidden="true">${safeAvatar(s&&s.avatar)}</span>`;
+}
+function renderSwipeSubHtml(s){
+  const city=te('city',s&&s.city);
+  const mood=te('mood',s&&s.planet);
+  return `<span class="swipe-chip swipe-chip-city">${PIN_ICO}<span>${esc(city)}</span></span><span class="swipe-chip swipe-chip-mood"><span class="swipe-chip-dot"></span><span>${esc(mood)}</span></span>`;
+}
+function updateSwipeMuteBtn(){
+  const btn=document.getElementById('swipeMuteBtn');
+  if(!btn)return;
+  const key=swipeMuted?'swipe.unmute_label':'swipe.mute_label';
+  const lbl=t(key);
+  btn.innerHTML=swipeMuted?MUTE_ICO_OFF:MUTE_ICO_ON;
+  btn.classList.toggle('muted',swipeMuted);
+  btn.setAttribute('aria-label',lbl);
+  btn.setAttribute('title',lbl);
+}
+
+function toggleSwipeMute(){
+  haptic('light');
+  swipeMuted=!swipeMuted;
+  try{localStorage.setItem(SWIPE_MUTE_KEY,swipeMuted?'1':'0');}catch(e){}
+  updateSwipeMuteBtn();
+  if(swipeMuted){
+    stopAll();
+    showToast('swipe.muted_toast');
+  }else{
+    showToast('swipe.unmuted_toast');
+    const cur=getCurrentSwipeSoul();
+    if(cur&&(cur.voicePath||cur.voiceUrl)&&!document.body.classList.contains('modal-open')){
+      playSwipeCardVoice(cur,false);
+    }
+  }
+}
+
+function renderSwipeHeartBtn(s){
+  const gs=getGreetStateForPeer(s&&s.tgId);
+  const dis=_swipeLikeInFlight?' disabled':'';
+  if(gs.status==='exchanged')return `<button type="button" class="swipe-act-btn swipe-btn-like exchanged" id="swipeHeartBtn" onclick="onSwipeExchangedClick()"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.exchanged'))}</span></button>`;
+  if(gs.status==='sent')return `<button type="button" class="swipe-act-btn swipe-btn-like sent" id="swipeHeartBtn" disabled><span class="s-ico">🤍</span><span class="s-lbl">${esc(t('greet.sent'))}</span></button>`;
+  if(gs.status==='received')return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeAcceptGreet(${Number(gs.item.id)})"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('greet.accept_heart'))}</span></button>`;
+  return `<button type="button" class="swipe-act-btn swipe-btn-like" id="swipeHeartBtn"${dis} onclick="onSwipeLike(false)"><span class="s-ico">❤️</span><span class="s-lbl">${esc(t('swipe.like_btn'))}</span></button>`;
+}
+
+function renderSwipeControlsHtml(s){
+  const quota=typeof window.formatGreetQuotaText==='function'?window.formatGreetQuotaText():'';
+  return `<div class="swipe-btn-row"><button type="button" class="swipe-act-btn swipe-btn-next" id="swipeNextBtn" onclick="onSwipeNext(false)"><span class="s-ico">✕</span><span class="s-lbl">${esc(t('swipe.next_btn'))}</span></button>${renderSwipeHeartBtn(s)}</div><div class="swipe-quota-tip" id="swipeQuotaTip">${esc(quota)}</div>`;
+}
+
+function formatSwipeBio(s){
+  const rawBio=s&&typeof s.bio==='string'?s.bio.trim():'';
+  if(rawBio)return {text:rawBio,isUser:true};
+  return {text:t('card.default_quote'),isUser:false};
+}
+
+function bindSwipeGesture(card){
+  if(!card||card._swipeBound)return;
+  card._swipeBound=true;
+  let active=false,pid=null,sx=0,sy=0,dx=0,dy=0,locked=null;
+  const stampLike=()=>document.getElementById('swipeStampLike');
+  const stampNext=()=>document.getElementById('swipeStampNext');
+  const resetCard=()=>{
+    card.classList.remove('dragging');
+    card.style.transform='';
+    const sl=stampLike(),sn=stampNext();
+    if(sl)sl.style.opacity='0';
+    if(sn)sn.style.opacity='0';
+  };
+  card.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    if(e.target&&e.target.closest&&e.target.closest('button,.voice-player,a,input,textarea'))return;
+    active=true;pid=e.pointerId;sx=e.clientX;sy=e.clientY;dx=0;dy=0;locked=null;
+  });
+  card.addEventListener('pointermove',e=>{
+    if(!active||e.pointerId!==pid)return;
+    dx=e.clientX-sx;dy=e.clientY-sy;
+    if(!locked){
+      if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
+      if(Math.abs(dx)>Math.abs(dy)*1.15){
+        locked='x';
+        card.classList.add('dragging');
+        try{card.setPointerCapture(pid);}catch(_){}
+      }else{
+        locked='y';
+        return;
+      }
+    }
+    if(locked!=='x')return;
+    if(e.cancelable)e.preventDefault();
+    const rot=(dx*0.042).toFixed(2);
+    const ty=Math.min(14,Math.abs(dx)*0.05).toFixed(1);
+    card.style.transform=`translate3d(${dx}px,${ty}px,0) rotate(${rot}deg)`;
+    const sl=stampLike(),sn=stampNext();
+    if(sl)sl.style.opacity=dx>20?String(Math.min(1,(dx-20)/70)):'0';
+    if(sn)sn.style.opacity=dx<-20?String(Math.min(1,(-dx-20)/70)):'0';
+  });
+  const finish=e=>{
+    if(!active||(pid!==null&&e.pointerId!==pid))return;
+    const wasLocked=locked,finalDx=dx;
+    active=false;pid=null;locked=null;
+    if(wasLocked!=='x')return;
+    const threshold=Math.min(96,Math.max(68,(card.offsetWidth||300)*0.24));
+    if(finalDx<=-threshold){
+      resetCard();
+      onSwipeNext(true);
+    }else if(finalDx>=threshold){
+      resetCard();
+      const cur=getCurrentSwipeSoul();
+      const gs=cur?getGreetStateForPeer(cur.tgId):{status:'none'};
+      if(gs.status==='none'){
+        onSwipeLike(true);
+      }else if(gs.status==='received'&&gs.item){
+        onSwipeAcceptGreet(Number(gs.item.id));
+      }else if(gs.status==='sent'){
+        showToast('err.code_already_greeted');
+      }else if(gs.status==='exchanged'){
+        onSwipeExchangedClick();
+      }
+    }else{
+      resetCard();
+    }
+  };
+  card.addEventListener('pointerup',finish);
+  card.addEventListener('pointercancel',finish);
+}
+
+function mountSwipeCard(s,shouldAutoplay){
+  const deck=document.getElementById('swipeDeck'),ctrls=document.getElementById('swipeControls');
+  if(!deck||!ctrls)return;
+  const bars=WH.map((h,i)=>`<span class="w-bar" style="height:${h}px;animation-delay:${(i%5)*.08}s"></span>`).join('');
+  const bioInfo=formatSwipeBio(s);
+  const hasVoice=!!(s&&(s.voicePath||s.voiceUrl));
+  const hasPhoto=!!safeAvatarUrl(s&&s.avatarUrl);
+  const voiceSecDisp=hasVoice?fmt(s.sec):t('card.no_voice');
+  const muteKey=swipeMuted?'swipe.unmute_label':'swipe.mute_label';
+  _swipeCardAvSig=(s.avatar||'')+'|'+(s.avatarUrl||'')+'|'+(s.bg||'');
+  deck.innerHTML=`<article class="swipe-card" id="swipeCard" data-sid="${esc(s.id)}"><div class="swipe-photo${hasPhoto?' has-photo':''}" id="swipePhoto" style="background:${safeBg(s.bg)}">${SWIPE_PHOTO_DECOR}<div class="swipe-photo-media" id="swipeMedia">${swipePhotoMediaHtml(s)}</div><div class="swipe-photo-scrim"></div><div class="swipe-photo-tools"><div class="swipe-corner-left"><button type="button" class="swipe-tool-btn" id="swipeReportBtn" onclick="openSwipeReport()">${esc(t('report.btn'))}</button><button type="button" class="swipe-tool-btn" id="swipeBlockBtn" onclick="confirmSwipeBlock()">${esc(t('block.btn'))}</button></div><button type="button" class="swipe-mute-btn${swipeMuted?' muted':''}" id="swipeMuteBtn" onclick="toggleSwipeMute()" aria-label="${esc(t(muteKey))}" title="${esc(t(muteKey))}">${swipeMuted?MUTE_ICO_OFF:MUTE_ICO_ON}</button></div><div class="swipe-stamp swipe-stamp-like" id="swipeStampLike">${esc(t('swipe.badge_like'))}</div><div class="swipe-stamp swipe-stamp-next" id="swipeStampNext">${esc(t('swipe.badge_next'))}</div></div><div class="swipe-body"><div class="swipe-head"><div class="swipe-name" id="swipeName"><span class="swipe-name-txt m-user-name" data-i18n-user="1">${esc(te('name',s.name))}</span>${gTag(s.gender)}</div><div class="swipe-sub" id="swipeSub">${renderSwipeSubHtml(s)}</div></div><div class="swipe-bio" id="swipeBio"${bioInfo.isUser?' data-i18n-user="1"':''}>${esc(bioInfo.text)}</div><div class="voice-player swipe-voice" id="swipeVP" data-sec="${hasVoice?esc(s.sec):0}" onclick="toggleSwipeVoice()"><div class="play-btn">${PLAY}</div><div class="wave-track">${bars}</div><span class="voice-time">${esc(voiceSecDisp)}</span></div></div></article>`;
+  ctrls.innerHTML=renderSwipeControlsHtml(s);
+  ctrls.style.display='';
+  const card=document.getElementById('swipeCard');
+  bindSwipeGesture(card);
+  syncPlanetActiveSoul();
+  if(shouldAutoplay&&canAutoplaySwipe(s)){
+    playSwipeCardVoice(s,true);
+  }
+}
+
+function syncSwipeCardInPlace(s){
+  const cur=s||getCurrentSwipeSoul();
+  if(!cur||swipeRenderedMode!=='card'||swipeRenderedId!==cur.id)return;
+  const avSig=(cur.avatar||'')+'|'+(cur.avatarUrl||'')+'|'+(cur.bg||'');
+  if(avSig!==_swipeCardAvSig){
+    _swipeCardAvSig=avSig;
+    const ph=document.getElementById('swipePhoto');
+    if(ph){ph.style.background=safeBg(cur.bg);ph.classList.toggle('has-photo',!!safeAvatarUrl(cur.avatarUrl));}
+    const md=document.getElementById('swipeMedia');
+    if(md)md.innerHTML=swipePhotoMediaHtml(cur);
+  }
+  const nm=document.getElementById('swipeName');
+  if(nm)nm.innerHTML=`<span class="swipe-name-txt m-user-name" data-i18n-user="1">${esc(te('name',cur.name))}</span>${gTag(cur.gender)}`;
+  const sub=document.getElementById('swipeSub');
+  if(sub)sub.innerHTML=renderSwipeSubHtml(cur);
+  const bioEl=document.getElementById('swipeBio');
+  if(bioEl){
+    const bioInfo=formatSwipeBio(cur);
+    bioEl.textContent=bioInfo.text;
+    if(bioInfo.isUser)bioEl.setAttribute('data-i18n-user','1');
+    else bioEl.removeAttribute('data-i18n-user');
+  }
+  const vp=document.getElementById('swipeVP');
+  if(vp&&!vp.classList.contains('playing')){
+    const hasVoice=!!(cur.voicePath||cur.voiceUrl);
+    vp.dataset.sec=hasVoice?String(cur.sec||0):'0';
+    const vt=vp.querySelector('.voice-time');
+    if(vt)vt.textContent=hasVoice?fmt(cur.sec):t('card.no_voice');
+  }
+  const rb=document.getElementById('swipeReportBtn');if(rb)rb.textContent=t('report.btn');
+  const bb=document.getElementById('swipeBlockBtn');if(bb)bb.textContent=t('block.btn');
+  const sl=document.getElementById('swipeStampLike');if(sl)sl.textContent=t('swipe.badge_like');
+  const sn=document.getElementById('swipeStampNext');if(sn)sn.textContent=t('swipe.badge_next');
+  updateSwipeMuteBtn();
+  const ctrls=document.getElementById('swipeControls');
+  if(ctrls){
+    ctrls.innerHTML=renderSwipeControlsHtml(cur);
+    ctrls.style.display='';
+  }
+  syncPlanetActiveSoul();
+}
+window.ssSyncSwipeCard=syncSwipeCardInPlace;
+
+function renderOrbit(force){
+  const deck=document.getElementById('swipeDeck'),ctrls=document.getElementById('swipeControls');
+  if(!deck||!ctrls)return;
+  if(!state.setupDone||!isAgeConfirmed()){
+    if(swipeRenderedMode==='card')stopAll();
+    swipeCurrentId=null;swipeRenderedId=null;swipeRenderedMode='setup';
+    deck.innerHTML='';ctrls.innerHTML='';ctrls.style.display='none';
+    return;
+  }
+  const nextFilterKey=pFilter+'|'+state.region+'|'+(state.profile.targetGender||'');
+  if(nextFilterKey!==swipeFilterKey){
+    swipeFilterKey=nextFilterKey;
+    swipeSkipped.clear();
+  }
+  const pool=getSwipePool();
+  const poolById=new Map();
+  pool.forEach(s=>{if(s&&s.id)poolById.set(s.id,s);});
+
+  // 移除已下线/拉黑/已跳过的人，保持原有顺序并把新来的人追加到队尾
+  swipeQueue=swipeQueue.filter(id=>poolById.has(id)&&!swipeSkipped.has(id));
+  const inQueue=new Set(swipeQueue);
+  pool.forEach(s=>{
+    if(s&&s.id&&!inQueue.has(s.id)&&!swipeSkipped.has(s.id)){
+      swipeQueue.push(s.id);
+      inQueue.add(s.id);
+    }
+  });
+
+  if(swipeCurrentId&&inQueue.has(swipeCurrentId)){
+    // 保持当前卡在队首，不因池刷新跳走
+    const idx=swipeQueue.indexOf(swipeCurrentId);
+    if(idx>0){swipeQueue.splice(idx,1);swipeQueue.unshift(swipeCurrentId);}
+  }else{
+    swipeCurrentId=swipeQueue[0]||null;
+  }
+
   const lang=ssGetLang();
-  if(!ls.length){
-    if(orbitBox)orbitBox.classList.add('is-empty');
-    const emptySig='__empty__'+lang;
-    if(_lastOrbitSig!==emptySig){
-      _lastOrbitSig=emptySig;
-      box.innerHTML=`<div class="orbit-empty orbit-empty-card"><div class="oe-title">${esc(t('orbit.empty_title'))}</div><div class="oe-desc">${esc(t('orbit.empty_desc'))}</div><div class="oe-actions"><button type="button" class="oe-btn oe-btn-primary" onclick="switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button><button type="button" class="oe-btn oe-btn-secondary" onclick="inviteFriendToYinThan()">${esc(t('orbit.empty_invite_btn'))}</button></div><div class="oe-later">${esc(t('orbit.empty_later'))}</div></div>`;
+  if(!swipeCurrentId){
+    if(swipeRenderedMode==='card')stopAll();
+    swipeRenderedId=null;
+    const pv=document.getElementById('view-planet');
+    if(pv&&pv.classList.contains('active')&&!document.body.classList.contains('modal-open'))activeSoul=null;
+    ctrls.innerHTML='';ctrls.style.display='none';
+    const isDone=pool.length>0;
+    const mode=isDone?'done':'empty';
+    if(force||swipeRenderedMode!==mode||swipeRenderedLang!==lang){
+      swipeRenderedMode=mode;swipeRenderedLang=lang;
+      if(isDone){
+        deck.innerHTML=`<div class="orbit-empty orbit-empty-card swipe-done-card"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_DONE}</div><div class="oe-title">${esc(t('swipe.done_title'))}</div><div class="oe-desc">${esc(t('swipe.done_desc'))}</div><button type="button" class="oe-btn oe-btn-primary swipe-replay-btn" id="swipeReplayBtn" onclick="resetSwipeDeck()">${esc(t('swipe.replay_btn'))}</button><div class="oe-actions"><button type="button" class="oe-btn oe-btn-secondary" onclick="switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button><button type="button" class="oe-btn oe-btn-secondary" onclick="inviteFriendToYinThan()">${esc(t('orbit.empty_invite_btn'))}</button></div><div class="oe-later">${esc(t('orbit.empty_later'))}</div></div>`;
+      }else{
+        deck.innerHTML=`<div class="orbit-empty orbit-empty-card"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_PLANET}</div><div class="oe-title">${esc(t('orbit.empty_title'))}</div><div class="oe-desc">${esc(t('orbit.empty_desc'))}</div><div class="oe-actions"><button type="button" class="oe-btn oe-btn-primary" onclick="switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button><button type="button" class="oe-btn oe-btn-secondary" onclick="inviteFriendToYinThan()">${esc(t('orbit.empty_invite_btn'))}</button></div><div class="oe-later">${esc(t('orbit.empty_later'))}</div></div>`;
+      }
     }
     return;
   }
-  if(orbitBox)orbitBox.classList.remove('is-empty');
-  const top=ls.slice(0,4);
-  const sig=lang+'::'+top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.avatarUrl||''}|${s.bg||''}`).join(';;');
-  // 轨道数据与语言未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
-  if(sig!==_lastOrbitSig||!box.childElementCount){
-    _lastOrbitSig=sig;
-    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" data-sid="${esc(s.id)}" onclick="openSoulById(this.dataset.sid,false)"><span class="os-av" style="background:${safeBg(s.bg)}">${avatarInner(s.avatar,s.avatarUrl)}</span><span class="os-label"><span data-i18n-user="1">${esc(te('name',s.name))}</span>${s.city?' · '+esc(te('city',s.city)):''}</span></button>`).join('');
+
+  const cur=poolById.get(swipeCurrentId);
+  const cardChanged=swipeRenderedMode!=='card'||swipeRenderedId!==cur.id;
+  const justActivated=_planetJustActivated;
+  _planetJustActivated=false;
+  swipeRenderedLang=lang;
+
+  if(cardChanged){
+    stopAll();
+    swipeRenderedMode='card';
+    swipeRenderedId=cur.id;
+    mountSwipeCard(cur,true);
+  }else{
+    syncSwipeCardInPlace(cur);
+    if(justActivated&&!vKey&&canAutoplaySwipe(cur)){
+      playSwipeCardVoice(cur,true);
+    }
   }
+
+  const nextSoul=swipeQueue.length>1?poolById.get(swipeQueue[1]):null;
+  if(nextSoul)preloadSwipeSoul(nextSoul);
+}
+
+function onSwipeNext(){
+  const cur=getCurrentSwipeSoul();
+  if(!cur)return;
+  haptic('light');
+  stopAll();
+  swipeSkipped.add(cur.id);
+  swipeQueue=swipeQueue.filter(id=>id!==cur.id);
+  swipeCurrentId=swipeQueue[0]||null;
+  renderOrbit();
+}
+
+function resetSwipeDeck(){
+  haptic('light');
+  stopAll();
+  swipeSkipped.clear();
+  swipeQueue=[];
+  swipeCurrentId=null;
+  renderOrbit(true);
+}
+
+async function onSwipeLike(){
+  const target=getCurrentSwipeSoul();
+  if(!target)return false;
+  activeSoul=target;
+  if(state.profile&&state.profile.isVisible===false){
+    showToast('greet.paused_self_tip');
+    return false;
+  }
+  const gs=getGreetStateForPeer(target.tgId);
+  if(gs.status==='sent')return false;
+  if(gs.status==='exchanged'){onCardExchangedClick();return false;}
+  if(gs.status==='received'&&gs.item)return onSwipeAcceptGreet(Number(gs.item.id));
+  if(_swipeLikeInFlight)return false;
+  _swipeLikeInFlight=true;
+  const btn=document.getElementById('swipeHeartBtn');
+  if(btn)btn.disabled=true;
+  let ok=false;
+  try{
+    if(typeof window.ssSendGreet==='function'){
+      ok=await window.ssSendGreet(target);
+    }else{
+      showToast('tg.open_in_tg');
+    }
+  }finally{
+    _swipeLikeInFlight=false;
+  }
+  if(ok){
+    swipeSkipped.add(target.id);
+    swipeQueue=swipeQueue.filter(id=>id!==target.id);
+    if(swipeCurrentId===target.id){
+      stopAll();
+      swipeCurrentId=swipeQueue[0]||null;
+      renderOrbit();
+    }else if(typeof window.ssUpdateCardQuota==='function'){
+      window.ssUpdateCardQuota();
+    }
+    return true;
+  }
+  if(swipeCurrentId===target.id)syncSwipeCardInPlace(target);
+  return false;
+}
+
+async function onSwipeAcceptGreet(greetId){
+  const target=getCurrentSwipeSoul();
+  if(!target)return false;
+  activeSoul=target;
+  if(_swipeLikeInFlight)return false;
+  _swipeLikeInFlight=true;
+  const btn=document.getElementById('swipeHeartBtn');
+  if(btn)btn.disabled=true;
+  let ok=false;
+  try{
+    ok=await onRespondGreet(greetId,'accept');
+  }finally{
+    _swipeLikeInFlight=false;
+  }
+  if(swipeCurrentId===target.id)syncSwipeCardInPlace(target);
+  return ok;
+}
+
+function onSwipeExchangedClick(){
+  const cur=getCurrentSwipeSoul();
+  if(!cur)return;
+  activeSoul=cur;
+  onCardExchangedClick();
+}
+
+function openSwipeReport(){
+  const cur=getCurrentSwipeSoul();
+  if(!cur)return;
+  activeSoul=cur;
+  openReportSheet();
+}
+
+function confirmSwipeBlock(){
+  const cur=getCurrentSwipeSoul();
+  if(!cur)return;
+  activeSoul=cur;
+  confirmBlockActiveSoul();
 }
 function openRegionSheet(draftCustom){
   if(draftCustom===undefined)haptic();
@@ -128,13 +585,13 @@ function renderSignals(){
       const busy=!!(busySet&&busySet.has(gid));
       const dis=busy?' disabled':'';
       const cityTxt=p.city?esc(te('city',p.city))+' · ':'';
-      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${cityTxt}<span>${esc(t('signals.sent_you_heart'))}</span></div></div></div><div class="greet-foot"><div class="greet-actions"><button class="greet-btn-reject"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'reject',this)">${esc(t('greet.reject'))}</button><button class="greet-btn-accept"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'accept',this)">${esc(t('greet.accept'))}</button></div></div></div>`;
-    }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.received_empty'))}</div>`;
+      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="signal-name-wrap"><span class="m-user-name" data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview">${cityTxt}<span>${esc(t('signals.sent_you_heart'))}</span></div></div></div><div class="greet-foot"><div class="greet-actions"><button class="greet-btn-reject"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'reject',this)">${esc(t('greet.reject'))}</button><button class="greet-btn-accept"${dis} onclick="event.stopPropagation();onRespondGreet(${gid},'accept',this)">${esc(t('greet.accept'))}</button></div></div></div>`;
+    }).join(''):`<div class="empty-hint greet-empty"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_HEART}</div><div class="empty-msg">${esc(t('signals.received_empty'))}</div><button type="button" class="oe-btn oe-btn-primary empty-cta" onclick="switchTab('planet')">${esc(t('planet.core_sub'))}</button></div>`;
   }else if(sigTab==='sent'){
     bodyHtml=sent.length?sent.map(g=>{
       const p=g.peer||{},pid=Number(p.tg_id)||0,isRej=g.status==='rejected';
-      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview-row"><div class="signal-preview">${esc(te('city',p.city||''))}</div><span class="greet-status-tag ${isRej?'rejected':''}">${esc(isRej?t('greet.declined'):t('greet.pending'))}</span></div></div></div></div>`;
-    }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.sent_empty'))}</div>`;
+      return `<div class="greet-row" onclick="openGreetPeerCard(${pid})"><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="signal-name-wrap"><span class="m-user-name" data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.created_at))}</span></div><div class="signal-preview-row"><div class="signal-preview">${esc(te('city',p.city||''))}</div><span class="greet-status-tag ${isRej?'rejected':''}">${esc(isRej?t('greet.declined'):t('greet.pending'))}</span></div></div></div></div>`;
+    }).join(''):`<div class="empty-hint greet-empty"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_SENT}</div><div class="empty-msg">${esc(t('signals.sent_empty'))}</div><button type="button" class="oe-btn oe-btn-primary empty-cta" onclick="switchTab('planet')">${esc(t('planet.core_sub'))}</button></div>`;
   }else{
     const exListHtml=exchanged.length?exchanged.map(g=>{
       const p=g.peer||{},pid=Number(p.tg_id)||0;
@@ -143,8 +600,8 @@ function renderSignals(){
       const rowAttrs=uname?` data-uname="${esc(uname)}" onclick="openTelegramUser(this.dataset.uname)"`:` onclick="showToast('greet.peer_no_username')"`;
       const handleHtml=uname?`<div class="greet-handle" data-i18n-user="1">@${esc(uname)}</div>`:`<div class="greet-no-handle">${esc(t('greet.peer_no_username'))}</div>`;
       const actionHtml=uname?`<button class="greet-tg-btn" data-uname="${esc(uname)}" onclick="event.stopPropagation();openTelegramUser(this.dataset.uname)">${esc(t('greet.chat_tg'))}</button>`:`<button class="greet-tg-btn disabled" disabled>${esc(t('greet.no_username'))}</button>`;
-      return `<div class="greet-row"${rowAttrs}><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name"><span data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.responded_at||g.created_at))}</span></div>${handleHtml}</div></div><div class="greet-foot"><div class="greet-ex-actions">${actionHtml}<button class="chat-block-btn" onclick="event.stopPropagation();blockGreetPeer(${pid})">${esc(t('block.btn'))}</button></div></div></div>`;
-    }).join(''):`<div class="empty-hint greet-empty">${esc(t('signals.exchanged_empty'))}</div>`;
+      return `<div class="greet-row"${rowAttrs}><div class="greet-top"><div class="avatar" style="background:${safeBg(p.bg)}">${avatarInner(p.avatar,p.avatar_url)}</div><div class="signal-main"><div class="signal-top"><span class="signal-name-wrap"><span class="m-user-name" data-i18n-user="1">${esc(te('name',p.name||'神秘灵魂'))}</span>${gTag(p.gender)}</span><span class="signal-time">${esc(fmtGreetTime(g.responded_at||g.created_at))}</span></div>${handleHtml}</div></div><div class="greet-foot"><div class="greet-ex-actions">${actionHtml}<button class="chat-block-btn" onclick="event.stopPropagation();blockGreetPeer(${pid})">${esc(t('block.btn'))}</button></div></div></div>`;
+    }).join(''):`<div class="empty-hint greet-empty"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_CHAT}</div><div class="empty-msg">${esc(t('signals.exchanged_empty'))}</div><button type="button" class="oe-btn oe-btn-primary empty-cta" onclick="switchTab('planet')">${esc(t('planet.core_sub'))}</button></div>`;
     bodyHtml=`<div class="scam-tip">${esc(t('signals.scam_tip'))}</div>${exListHtml}`;
   }
 
@@ -223,7 +680,7 @@ function onToggleVisibility(inputEl){
 }
 function openHeardList(){
   haptic();
-  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${safeBg(u.bg)}">${avatarInner(u.avatar,u.avatarUrl)}</div><div class="signal-main"><div class="signal-top"><span class="m-user-name" data-i18n-user="1">${esc(te('name',u.name))}</span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">${esc(t('heard.row_desc'))}</div></div></div>`).join(''):`<div class="empty-hint">${esc(t('heard.empty'))}</div>`;
+  const body=state.heardBy.length?state.heardBy.map(u=>`<div class="signal-row" style="cursor:default"><div class="avatar" style="background:${safeBg(u.bg)}">${avatarInner(u.avatar,u.avatarUrl)}</div><div class="signal-main"><div class="signal-top"><span class="signal-name-wrap"><span class="m-user-name" data-i18n-user="1">${esc(te('name',u.name))}</span></span><span class="signal-time">${esc(u.time)}</span></div><div class="signal-preview">${esc(t('heard.row_desc'))}</div></div></div>`).join(''):`<div class="empty-hint"><div class="empty-ico" aria-hidden="true">${EMPTY_ICO_WAVE}</div><div class="empty-msg">${esc(t('heard.empty'))}</div><button type="button" class="oe-btn oe-btn-primary empty-cta" onclick="closeModal();switchTab('me')">${esc(t('orbit.empty_record_btn'))}</button></div>`;
   openModal(`<div class="handle"></div><button class="sheet-close" onclick="closeModal()">✕</button><div class="sheet-title">${esc(t('heard.title',{count:state.heardBy.length}))}</div>${body}`,false,()=>openHeardList());
 }
 const APP2_OK=1;

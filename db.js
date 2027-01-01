@@ -1022,6 +1022,7 @@
       }
       save(); renderSignals(); renderMe();
       if (typeof window.ssUpdateCardQuota === 'function') window.ssUpdateCardQuota();
+      if (typeof window.ssSyncSwipeCard === 'function') window.ssSyncSwipeCard();
     } finally {
       if (isPoll) greetPollInFlight = false;
     }
@@ -1202,18 +1203,19 @@
   const _setMood = window.setMood;
   window.setMood = function(i) { _setMood(i); syncProfile(); };
 
-  window.toggleSoulVoice = async function() {
-    const el = document.getElementById('soulVP');
-    if (!activeSoul || !el) return;
-    const targetSoul = activeSoul;
+  window.ssPlaySoulVoice = async function(targetSoul, el, opts) {
+    const options = opts || {};
+    const isAuto = !!options.isAutoplay;
+    const mode = options.mode === 'swipe' ? 'swipe' : 'modal';
+    if (!targetSoul || !el) return;
     const key = 's_' + targetSoul.id;
-    if (vKey === key) {
+    if (!isAuto && vKey === key) {
       voicePlayReqSeq++;
       stopAll();
       return;
     }
     if (!targetSoul.voicePath && !targetSoul.voiceUrl) {
-      showToast('voice.no_voice');
+      if (!isAuto) showToast('voice.no_voice');
       return;
     }
     const reqSeq = ++voicePlayReqSeq;
@@ -1228,15 +1230,30 @@
       url = targetSoul.voiceUrl || null;
     }
     if (reqSeq !== voicePlayReqSeq) return;
-    if (!activeSoul || activeSoul.id !== targetSoul.id || !document.body.classList.contains('modal-open')) return;
-    const curEl = document.getElementById('soulVP');
-    if (!curEl) return;
+    if (mode === 'modal') {
+      if (!activeSoul || activeSoul.id !== targetSoul.id || !document.body.classList.contains('modal-open')) return;
+    } else {
+      const pv = document.getElementById('view-planet');
+      const cur = typeof window.ssGetCurrentSwipeSoul === 'function' ? window.ssGetCurrentSwipeSoul() : null;
+      if (!pv || !pv.classList.contains('active') || document.body.classList.contains('modal-open') || !cur || cur.id !== targetSoul.id) return;
+      if (isAuto && typeof window.isSwipeMuted === 'function' && window.isSwipeMuted()) return;
+    }
+    const curEl = document.getElementById(mode === 'modal' ? 'soulVP' : 'swipeVP');
+    if (!curEl || !curEl.isConnected) return;
     if (!url) {
-      showToast('err.with_code', { msg: t('voice.play_failed'), code: 'sign_failed' });
+      if (!isAuto) showToast('err.with_code', { msg: t('voice.play_failed'), code: 'sign_failed' });
       return;
     }
-    const started = playVoice(key, curEl, targetSoul.sec, null, url, {
+    let listenRecorded = false;
+    const recordListenOnce = () => {
+      if (listenRecorded || !isAuthed || !targetSoul.tgId) return;
+      listenRecorded = true;
+      callGateway('record_listen', { target_tg_id: Number(targetSoul.tgId) }, { silent: isAuto });
+    };
+    playVoice(key, curEl, targetSoul.sec, null, url, {
+      isAutoplay: isAuto,
       voicePath: targetSoul.voicePath,
+      onStarted: recordListenOnce,
       resign: async () => {
         if (!targetSoul.voicePath || !isAuthed) return null;
         const fresh = await signVoice(targetSoul.voicePath, { force: true, notifyError: false });
@@ -1244,8 +1261,12 @@
         return fresh;
       }
     });
-    if (!started || !isAuthed || !targetSoul.tgId) return;
-    callGateway('record_listen', { target_tg_id: Number(targetSoul.tgId) });
+  };
+
+  window.toggleSoulVoice = async function() {
+    const el = document.getElementById('soulVP');
+    if (!activeSoul || !el) return;
+    return window.ssPlaySoulVoice(activeSoul, el, { isAutoplay: false, mode: 'modal' });
   };
 
   const _submitReport = window.submitReport;
