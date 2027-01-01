@@ -17,6 +17,9 @@
 本脚本不读、不打印任何密钥值。
 """
 import json
+import shutil
+import subprocess
+import tempfile
 import re
 import sys
 import urllib.request
@@ -163,7 +166,24 @@ def check_menu_button():
     check("菜单按钮 URL", url == ENTRY, url or str(res)[:120])
 
 
+def check_standalone_build():
+    # 坑：standalone 合并版重复声明（textEncoder）导致网关 BOOT_ERROR 503，
+    # 单测跑的是源文件测不出来。部署前必须对合并单文件做一次构建检查。
+    standalone = HOME / "workspace/goals/soulspace/hidden_files/telegram-api-standalone.ts"
+    bun = shutil.which("bun") or "/opt/hatch-image/bin/bun"
+    if not standalone.exists():
+        check("standalone 网关构建", False, f"找不到 {standalone}")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run([bun, "build", str(standalone), "--target=browser",
+                            "--outfile", f"{td}/standalone.js"],
+                           capture_output=True, text=True, timeout=60)
+    check("standalone 网关构建（无重复声明）", r.returncode == 0,
+          (r.stderr or r.stdout).strip().splitlines()[-1][:160] if r.returncode else "")
+
+
 def main():
+    check_standalone_build()
     check_diag()
     check_grants()
     check_buckets()
