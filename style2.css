@@ -130,6 +130,9 @@ body.modal-open .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
 .me-av-status{font-size:11.5px;padding:3px 10px;border-radius:999px;margin:-4px 0 8px;line-height:1.4}
 .me-av-status.pending{color:#fde68a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3)}
 .me-av-status.rejected{color:#fda4af;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.3)}
+.me-voice-status{font-size:11.5px;padding:4px 10px;border-radius:10px;margin-top:8px;line-height:1.4}
+.me-voice-status.pending{color:#fde68a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3)}
+.me-voice-status.rejected{color:#fda4af;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.3)}
 .av-edit-row{display:flex;align-items:center;gap:14px}
 .av-edit-preview{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;flex-shrink:0;border:1px solid rgba(255,255,255,.16)}
 .av-edit-info{flex:1;min-width:0}
@@ -184,7 +187,7 @@ body.lang-my .greet-btn-accept,body.lang-my .greet-btn-reject,body.lang-my .gree
 body.lang-my .me-name{font-size:21px;line-height:1.75;overflow:visible}
 body.lang-my .me-meta{font-size:14px;line-height:1.75}
 body.lang-my .me-bio{font-size:14.5px;line-height:1.8}
-body.lang-my .me-av-status{font-size:12.5px;line-height:1.7;padding:5px 12px;height:auto;overflow:visible}
+body.lang-my .me-av-status,body.lang-my .me-voice-status{font-size:12.5px;line-height:1.7;padding:5px 12px;height:auto;overflow:visible}
 body.lang-my .stat-btn{gap:4px;padding:4px 2px;height:auto;overflow:visible}
 body.lang-my .stat-num{line-height:1.35}
 body.lang-my .stat-lbl{font-size:12.5px;line-height:1.75;margin-top:0}

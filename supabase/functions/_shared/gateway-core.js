@@ -6,6 +6,8 @@ export const MAX_INIT_DATA_BYTES = 16 * 1024;
 export const MAX_BODY_BYTES = 32 * 1024;
 export const VOICE_SIGN_TTL_SEC = 3600;
 export const AVATAR_SIGN_TTL_SEC = 3600;
+export const MOD_SIGN_TTL_SEC = 600;
+export const MOD_PENDING_LIMIT = 20;
 export const DAILY_GREET_LIMIT = 10;
 // 每日爱心限次按仰光时间 Asia/Yangon (UTC+06:30，无夏令时) 自然日 00:00 起算
 export const GREET_TZ_NAME = "Asia/Yangon";
@@ -205,6 +207,22 @@ function byteLength(str) {
   return textEncoder.encode(str).byteLength;
 }
 
+/**
+ * 常量时间字符串比较（纯 JS，兼容 Deno 与 Node）。
+ * 用于比对内部审核密钥 MOD_SECRET，避免时序侧信道泄露。
+ */
+export function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ba = textEncoder.encode(a);
+  const bb = textEncoder.encode(b);
+  const maxLen = Math.max(ba.length, bb.length);
+  let diff = ba.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (ba[i] || 0) ^ (bb[i] || 0);
+  }
+  return diff === 0;
+}
+
 function safeSlice(str, max) {
   if (typeof str !== "string") return "";
   if (str.length <= max) return str;
@@ -276,9 +294,14 @@ function parseAvatarPath(path) {
   return { path, ownerId };
 }
 
-async function signAvatarPaths(storage, paths) {
+async function signBucketPaths(storage, bucketName, paths, ttlSec) {
   const urls = {};
-  if (!storage || typeof storage.from !== "function" || !Array.isArray(paths) || paths.length === 0) {
+  if (
+    !storage ||
+    typeof storage.from !== "function" ||
+    !Array.isArray(paths) ||
+    paths.length === 0
+  ) {
     return urls;
   }
   const unique = [];
@@ -291,13 +314,10 @@ async function signAvatarPaths(storage, paths) {
   }
   if (unique.length === 0) return urls;
   try {
-    const bucket = storage.from("avatars");
+    const bucket = storage.from(bucketName);
     if (!bucket) return urls;
     if (typeof bucket.createSignedUrls === "function") {
-      const { data, error } = await bucket.createSignedUrls(
-        unique,
-        AVATAR_SIGN_TTL_SEC,
-      );
+      const { data, error } = await bucket.createSignedUrls(unique, ttlSec);
       if (!error && Array.isArray(data)) {
         for (const item of data) {
           if (item && item.path && item.signedUrl && !item.error) {
@@ -307,19 +327,20 @@ async function signAvatarPaths(storage, paths) {
       }
     } else if (typeof bucket.createSignedUrl === "function") {
       for (const p of unique) {
-        const { data, error } = await bucket.createSignedUrl(
-          p,
-          AVATAR_SIGN_TTL_SEC,
-        );
+        const { data, error } = await bucket.createSignedUrl(p, ttlSec);
         if (!error && data && data.signedUrl) {
           urls[p] = data.signedUrl;
         }
       }
     }
   } catch {
-    // Storage hiccup must not crash profile/pool/greet reads (emoji fallback applies)
+    // Storage hiccup must not crash reads
   }
   return urls;
+}
+
+async function signAvatarPaths(storage, paths) {
+  return signBucketPaths(storage, "avatars", paths, AVATAR_SIGN_TTL_SEC);
 }
 
 function okResult(data, status = 200) {
@@ -420,6 +441,7 @@ async function getBidirectionalBlockSet(db, tgId) {
  *   storage: { from: (bucket: string) => any },
  *   verifyInitData: (initData: string, botToken: string) => Promise<{ ok: boolean, user?: { id: number, username?: string, first_name?: string } }>,
  *   botToken: string,
+ *   modSecret?: string,
  *   now?: () => number,
  *   rateLimits?: Record<string, { max: number, windowMs: number }>,
  *   notifyTelegram?: (payload: { chat_id: number, text: string, reply_markup?: any }) => Promise<any>,
@@ -433,12 +455,16 @@ export function createGatewayHandler(deps) {
     storage,
     verifyInitData,
     botToken,
+    modSecret = "",
     now = () => Date.now(),
     rateLimits = DEFAULT_RATE_LIMITS,
     notifyTelegram,
     fetchImpl,
     notifyTimeoutMs = NOTIFY_TIMEOUT_MS,
   } = deps;
+
+  const configuredModSecret =
+    typeof modSecret === "string" ? modSecret.trim() : "";
 
   const sendBotNotify =
     typeof notifyTelegram === "function"
@@ -1805,8 +1831,184 @@ export function createGatewayHandler(deps) {
   }
 
   /**
+   * 内部审核接口处理（仅限 x-mod-secret 鉴权，普通用户 initData 路径不可访问）。
+   */
+  async function handleModAction(action, payload) {
+    const nowIso = new Date(now()).toISOString();
+
+    switch (action) {
+      case "mod_pending": {
+        let limit = MOD_PENDING_LIMIT;
+        if (payload.limit !== undefined) {
+          if (
+            typeof payload.limit !== "number" ||
+            !Number.isInteger(payload.limit) ||
+            payload.limit < 1
+          ) {
+            return errResult("invalid_limit", 400);
+          }
+          limit = Math.min(payload.limit, MOD_PENDING_LIMIT);
+        }
+
+        const { data: rows, error } = await db
+          .from("soul_profiles")
+          .select(
+            "tg_id,voice_path,voice_status,avatar_path,avatar_status,created_at,updated_at",
+          )
+          .or("voice_status.eq.pending,avatar_status.eq.pending")
+          .order("updated_at", { ascending: true })
+          .limit(MOD_PENDING_LIMIT);
+        if (error) throw new Error("db_mod_pending_failed");
+
+        const pendingItems = [];
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            const uid = Number(row.tg_id);
+            if (!isPositiveSafeInt(uid)) continue;
+            const ts = row.created_at || row.updated_at || null;
+            if (
+              row.voice_status === "pending" &&
+              typeof row.voice_path === "string" &&
+              row.voice_path.length > 0
+            ) {
+              pendingItems.push({
+                tg_id: uid,
+                kind: "voice",
+                path: row.voice_path,
+                created_at: ts,
+              });
+            }
+            if (
+              row.avatar_status === "pending" &&
+              typeof row.avatar_path === "string" &&
+              row.avatar_path.length > 0
+            ) {
+              pendingItems.push({
+                tg_id: uid,
+                kind: "avatar",
+                path: row.avatar_path,
+                created_at: ts,
+              });
+            }
+          }
+        }
+
+        const capped = pendingItems.slice(0, limit);
+        const voicePaths = capped
+          .filter((x) => x.kind === "voice")
+          .map((x) => x.path);
+        const avatarPaths = capped
+          .filter((x) => x.kind === "avatar")
+          .map((x) => x.path);
+
+        const [voiceUrls, avatarUrls] = await Promise.all([
+          signBucketPaths(storage, "voices", voicePaths, MOD_SIGN_TTL_SEC),
+          signBucketPaths(storage, "avatars", avatarPaths, MOD_SIGN_TTL_SEC),
+        ]);
+
+        const items = capped.map((item) => ({
+          tg_id: item.tg_id,
+          kind: item.kind,
+          path: item.path,
+          signed_url:
+            item.kind === "voice"
+              ? voiceUrls[item.path] || null
+              : avatarUrls[item.path] || null,
+          created_at: item.created_at,
+        }));
+
+        return okResult(items);
+      }
+
+      case "mod_apply": {
+        const tgId = payload.tg_id;
+        if (!isPositiveSafeInt(tgId)) {
+          return errResult("invalid_tg_id", 400);
+        }
+
+        const kind = payload.kind;
+        if (kind !== "voice" && kind !== "avatar") {
+          return errResult("invalid_kind", 400);
+        }
+
+        const parsedPath =
+          kind === "voice"
+            ? parseVoicePath(payload.path)
+            : parseAvatarPath(payload.path);
+        if (!parsedPath || parsedPath.ownerId !== tgId) {
+          return errResult("invalid_path", 400);
+        }
+
+        const verdict = payload.verdict;
+        if (verdict !== "approved" && verdict !== "rejected") {
+          return errResult("invalid_verdict", 400);
+        }
+
+        let cleanReason = null;
+        if (payload.reason !== undefined && payload.reason !== null) {
+          if (
+            typeof payload.reason !== "string" ||
+            hasDisallowedControlChars(payload.reason, true)
+          ) {
+            return errResult("invalid_reason", 400);
+          }
+          const trimmed = safeSlice(payload.reason.trim(), 500);
+          cleanReason = trimmed.length > 0 ? trimmed : null;
+        }
+
+        const statusCol = kind === "voice" ? "voice_status" : "avatar_status";
+        const pathCol = kind === "voice" ? "voice_path" : "avatar_path";
+        const reasonCol =
+          kind === "voice" ? "voice_mod_reason" : "avatar_mod_reason";
+
+        const updatePatch = {
+          [statusCol]: verdict,
+          [reasonCol]: cleanReason,
+          updated_at: nowIso,
+        };
+
+        const { data: updatedRows, error: updErr } = await db
+          .from("soul_profiles")
+          .update(updatePatch)
+          .eq("tg_id", tgId)
+          .eq(statusCol, "pending")
+          .eq(pathCol, parsedPath.path)
+          .select(`tg_id,${statusCol},${pathCol},${reasonCol}`);
+        if (updErr) throw new Error("db_mod_apply_failed");
+
+        const applied = Array.isArray(updatedRows) && updatedRows.length > 0;
+        return okResult({
+          applied,
+          tg_id: tgId,
+          kind,
+          path: parsedPath.path,
+          verdict,
+          reason: cleanReason,
+        });
+      }
+
+      default:
+        return errResult("unknown_action", 400);
+    }
+  }
+
+  function extractModSecretHeader(reqCtx) {
+    if (typeof reqCtx.modSecretHeader === "string") {
+      return reqCtx.modSecretHeader;
+    }
+    if (reqCtx.headers && typeof reqCtx.headers === "object") {
+      for (const [k, v] of Object.entries(reqCtx.headers)) {
+        if (k.toLowerCase() === "x-mod-secret" && typeof v === "string") {
+          return v;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * 处理已解析的 HTTP 请求上下文（纯函数式入口，便于单测和 Deno.serve 接线）。
-   * @param {{ method: string, origin?: string | null, rawBody?: string | null }} reqCtx
+   * @param {{ method: string, origin?: string | null, rawBody?: string | null, modSecretHeader?: string | null, headers?: Record<string, string> }} reqCtx
    * @returns {Promise<{ status: number, headers: Record<string, string>, body: any }>}
    */
   async function handleRequest(reqCtx) {
@@ -1881,6 +2083,51 @@ export function createGatewayHandler(deps) {
     }
 
     const { initData, action, payload } = parsed;
+
+    // 内部审核接口（mod_*）严格走 x-mod-secret 常量时间鉴权，普通用户 initData 不可调用
+    if (typeof action === "string" && action.startsWith("mod_")) {
+      const providedSecret = extractModSecretHeader(reqCtx);
+      if (
+        !configuredModSecret ||
+        typeof providedSecret !== "string" ||
+        !constantTimeEqual(providedSecret, configuredModSecret)
+      ) {
+        return {
+          status: 401,
+          headers: jsonHeaders,
+          body: { ok: false, error: "unauthorized" },
+        };
+      }
+
+      if (payload !== undefined && payload !== null && !isPlainObject(payload)) {
+        return {
+          status: 400,
+          headers: jsonHeaders,
+          body: { ok: false, error: "invalid_payload" },
+        };
+      }
+
+      try {
+        const result = await handleModAction(action, payload || {});
+        return {
+          status: result.status,
+          headers: jsonHeaders,
+          body: result.body,
+        };
+      } catch (err) {
+        console.error(
+          "telegram-api mod action error:",
+          action,
+          err instanceof Error ? err.message : "unknown_error",
+        );
+        return {
+          status: 500,
+          headers: jsonHeaders,
+          body: { ok: false, error: "internal_server_error" },
+        };
+      }
+    }
+
     if (
       typeof initData !== "string" ||
       initData.trim().length === 0 ||

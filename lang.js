@@ -162,6 +162,8 @@
     'me.rec_rerecord': { zh: '重新录制', en: 'Re-record', my: 'ပြန်သွင်းမယ်' },
     'me.rec_stop': { zh: '停止录制', en: 'Stop', my: 'ရပ်မယ်' },
     'me.not_recorded': { zh: '未录制', en: 'Not recorded', my: 'မသွင်းရသေး' },
+    'voice.status_pending': { zh: '声音审核中，通过后他人可见', en: 'Voice under review, visible once approved', my: 'အသံစစ်နေတုန်း၊ အောင်မှ တခြားသူကြားရမယ်' },
+    'voice.status_rejected': { zh: '声音未通过审核，请重新录制', en: 'Voice not approved, please re-record', my: 'အသံမအောင်ဘူး၊ ပြန်သွင်းပေးနော်' },
     'me.edit_profile': { zh: '编辑档案', en: 'Edit Profile', my: 'ပရိုဖိုင်ပြင်မယ်' },
 
     // 每日录音小题目

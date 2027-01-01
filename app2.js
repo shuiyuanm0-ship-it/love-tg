@@ -190,6 +190,12 @@ function renderMe(){
   }else if(recBtn){
     recBtn.textContent=t('me.rec_stop');
   }
+  const vStEl=document.getElementById('meVoiceStatus');
+  if(vStEl){
+    if(p.voiceStatus==='pending'){vStEl.textContent=t('voice.status_pending');vStEl.className='me-voice-status pending';vStEl.style.display='inline-block';}
+    else if(p.voiceStatus==='rejected'){vStEl.textContent=t('voice.status_rejected');vStEl.className='me-voice-status rejected';vStEl.style.display='inline-block';}
+    else{vStEl.style.display='none';}
+  }
 }
 function openHeardList(){
   haptic();

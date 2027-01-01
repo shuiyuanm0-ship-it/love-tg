@@ -14,6 +14,7 @@ function getHandler(): ReturnType<typeof createGatewayHandler> | null {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
+  const modSecret = Deno.env.get("MOD_SECRET") || "";
 
   if (!supabaseUrl || !serviceRoleKey || !botToken) {
     const missing: string[] = [];
@@ -26,7 +27,7 @@ function getHandler(): ReturnType<typeof createGatewayHandler> | null {
     return null;
   }
 
-  const envKey = `${supabaseUrl}|${serviceRoleKey.length}|${botToken.length}`;
+  const envKey = `${supabaseUrl}|${serviceRoleKey.length}|${botToken.length}|${modSecret}`;
   if (cachedHandler && cachedEnvKey === envKey) {
     return cachedHandler;
   }
@@ -44,6 +45,7 @@ function getHandler(): ReturnType<typeof createGatewayHandler> | null {
     storage: supabase.storage,
     verifyInitData,
     botToken,
+    modSecret,
     fetchImpl: fetch,
   });
   cachedEnvKey = envKey;
@@ -201,6 +203,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       method: req.method,
       origin,
       rawBody,
+      modSecretHeader: req.headers.get("x-mod-secret"),
     });
 
     if (result.body === null) {

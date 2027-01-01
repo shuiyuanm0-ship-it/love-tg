@@ -31,7 +31,7 @@ const SOULS=[];
 const KEY='soul_space_tg_v7';
 const EMPTY_GREETS=()=>({received:[],sent:[],exchanged:[],dailyUsed:0,dailyLimit:10});
 let state=(()=>{
-  const defProfile={name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',city:'仰光',mood:'深夜失眠中',bio:'',tags:[]};
+  const defProfile={name:tgName,gender:'',targetGender:'',avatar:'🦊',avatarPath:'',avatarStatus:'none',avatarUrl:'',voiceStatus:'none',city:'仰光',mood:'深夜失眠中',bio:'',tags:[]};
   const b={setupDone:false,ownerTgId:null,region:'仰光',blocked:[],profile:{...defProfile},heardBy:[],greets:EMPTY_GREETS()};
   try{
     const r=localStorage.getItem(KEY);

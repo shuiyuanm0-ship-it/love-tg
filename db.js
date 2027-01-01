@@ -575,6 +575,7 @@
       if (Number.isFinite(tid) && tid > 0) myTgId = tid;
       state.profile.avatarPath = res.data.avatar_path || '';
       state.profile.avatarStatus = res.data.avatar_status || 'none';
+      state.profile.voiceStatus = res.data.voice_status || 'none';
       if (res.data.avatar_url) {
         state.profile.avatarUrl = res.data.avatar_url;
       } else if (!res.data.avatar_path || res.data.avatar_status === 'none' || res.data.avatar_status === 'rejected') {
@@ -648,6 +649,7 @@
       avatarPath: me.avatar_path || '',
       avatarStatus: me.avatar_status || 'none',
       avatarUrl: me.avatar_url || '',
+      voiceStatus: me.voice_status || 'none',
       gender: me.gender || state.profile.gender,
       targetGender: me.target_gender || state.profile.targetGender,
       city: me.city || state.profile.city,
