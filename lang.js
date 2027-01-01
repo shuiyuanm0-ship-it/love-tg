@@ -548,10 +548,11 @@
   const style = document.createElement('style');
   style.textContent = `
     #ssLangBtn {
-      background: rgba(20, 22, 38, 0.78); color: #fff;
-      border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
+      background: rgba(20, 34, 96, 0.62); color: #f5f9ff;
+      border: 1px solid rgba(148, 197, 255, 0.28); border-radius: 999px;
       padding: 4px 10px; font-size: 11px; font-weight: 600;
-      backdrop-filter: blur(8px); cursor: pointer;
+      backdrop-filter: blur(10px); cursor: pointer;
+      box-shadow: 0 0 12px rgba(94, 234, 212, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16);
       white-space: nowrap; flex-shrink: 0;
     }
     @media (max-width: 390px) {

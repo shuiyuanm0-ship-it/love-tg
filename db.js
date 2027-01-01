@@ -90,11 +90,11 @@
   }
 
   const BG_LIST = [
-    'linear-gradient(135deg,#312e81,#1e3a8a)',
-    'linear-gradient(135deg,#831843,#7c2d12)',
-    'linear-gradient(135deg,#115e59,#0c4a6e)',
-    'linear-gradient(135deg,#581c87,#831843)',
-    'linear-gradient(135deg,#1e3a8a,#0f766e)'
+    'linear-gradient(135deg,#2dd4bf,#6366f1)',
+    'linear-gradient(135deg,#a78bfa,#ec4899)',
+    'linear-gradient(135deg,#38bdf8,#6366f1)',
+    'linear-gradient(135deg,#c084fc,#4f46e5)',
+    'linear-gradient(135deg,#5eead4,#3b82f6)'
   ];
   const pickBg = id => BG_LIST[Math.abs(Number(id) || 0) % BG_LIST.length];
 
