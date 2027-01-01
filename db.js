@@ -6,6 +6,8 @@
   const VOICE_SIGN_TTL_SEC = 3600;
   const SIGNAL_POLL_MS = 5000;
   const LISTEN_POLL_MS = 15000;
+  const POOL_POLL_MS = 15000;
+  const POOL_MIN_INTERVAL_MS = 3000;
   const POLL_FAIL_ALERT_THRESHOLD = 3;
   const PUBLIC_VOICE_PREFIX = '/storage/v1/object/public/voices/';
   const VOICE_PATH_RE = /^(\d+)\/[a-zA-Z0-9._-]+$/;
@@ -47,8 +49,11 @@
   let isAuthed = false;
   let signalPollTimer = null;
   let listenPollTimer = null;
+  let poolPollTimer = null;
   let signalPollInFlight = false;
   let listenPollInFlight = false;
+  let poolPollInFlight = false;
+  let lastPoolFetchAt = 0;
   let signalFailStreak = 0;
   let signalFailNotified = false;
   let listenFailStreak = 0;
@@ -503,49 +508,128 @@
     return myVoicePath;
   }
 
-  async function loadPoolAndVoices(myVoicePath) {
-    if (!isAuthed) return;
-    const poolRes = await callGateway('get_pool', { limit: 30 });
-    const users = (poolRes.ok && Array.isArray(poolRes.data)) ? poolRes.data : [];
-    const visibleUsers = users.filter(u => u && !blockedIds.has(Number(u.tg_id)));
-
-    const pathsToSign = [];
-    if (myVoicePath) pathsToSign.push(myVoicePath);
-    visibleUsers.forEach(u => {
-      const p = resolveVoicePath(u.voice_path);
-      if (p) pathsToSign.push(p);
-    });
-    const signedMap = await signVoicesBatch(pathsToSign);
-
-    if (myVoicePath && signedMap.has(myVoicePath)) {
-      myUrl = signedMap.get(myVoicePath);
+  function scheduleOrbitRender() {
+    const planetView = document.getElementById('view-planet');
+    const planetVisible = !!(planetView && planetView.classList.contains('active'));
+    const modalOpen = document.body.classList.contains('modal-open');
+    // 弹窗打开时只更新内存数据不重渲染轨道 DOM，避免打断正在播放的声音和已打开的卡片弹窗，等 closeModal 后再补渲
+    if (modalOpen) {
+      window._orbitPendingRender = true;
+    } else if (planetVisible) {
+      renderOrbit();
     }
+  }
 
-    if (visibleUsers.length) {
+  async function refreshPool(opts) {
+    const options = opts || {};
+    if (!isAuthed) return false;
+    if (poolPollInFlight) return false;
+    const now = Date.now();
+    if (!options.force && lastPoolFetchAt > 0 && (now - lastPoolFetchAt) < POOL_MIN_INTERVAL_MS) {
+      return false;
+    }
+    poolPollInFlight = true;
+    try {
+      const poolRes = await callGateway('get_pool', { limit: 30 }, { silent: !!options.silent });
+      lastPoolFetchAt = Date.now();
+      if (!poolRes.ok) return false;
+
+      const users = Array.isArray(poolRes.data) ? poolRes.data : [];
+      const visibleUsers = users.filter(u => u && !blockedIds.has(Number(u.tg_id)));
+
+      const pathsToSign = [];
+      if (options.myVoicePath) pathsToSign.push(options.myVoicePath);
       visibleUsers.forEach(u => {
-        const sid = 'tg_' + u.tg_id;
+        const p = resolveVoicePath(u.voice_path);
+        if (p) pathsToSign.push(p);
+      });
+      const signedMap = await signVoicesBatch(pathsToSign);
+
+      if (options.myVoicePath && signedMap.has(options.myVoicePath)) {
+        myUrl = signedMap.get(options.myVoicePath);
+      }
+
+      const existingById = new Map();
+      SOULS.forEach(x => { if (x && x.id) existingById.set(x.id, x); });
+
+      const nextSouls = [];
+      const byTgId = new Map();
+      visibleUsers.forEach(u => {
+        const tid = Number(u.tg_id);
+        if (!Number.isFinite(tid)) return;
+        const sid = 'tg_' + tid;
         const vPath = resolveVoicePath(u.voice_path);
-        const signedVoice = vPath ? (signedMap.get(vPath) || null) : null;
-        const existing = SOULS.find(x => x.id === sid);
+        const existing = existingById.get(sid);
+        const signedVoice = vPath
+          ? (signedMap.get(vPath) || (existing && existing.voicePath === vPath ? existing.voiceUrl : null))
+          : null;
         const soulObj = {
-          id: sid, tgId: u.tg_id, name: u.name, gender: u.gender,
-          avatar: u.avatar || '🦊', bg: pickBg(u.tg_id),
+          id: sid, tgId: tid, name: u.name || ('灵魂 ' + String(tid).slice(-4)), gender: u.gender,
+          avatar: u.avatar || '🦊', bg: pickBg(tid),
           planet: u.mood || '同频灵魂', city: u.city || '仰光',
           cats: ['night', 'game'],
           sec: u.voice_sec || 6, voiceUrl: signedVoice, voicePath: vPath,
+          voiceStatus: u.voice_status || null,
           voiceText: u.bio ? `“${u.bio}”` : '“点上方语音条听听我的声音吧。”',
           quote: u.bio || '随缘找个同频的人聊聊天。',
           tags: (Array.isArray(u.tags) && u.tags.length) ? u.tags : ['深夜聊天'],
           ice: ['刚听完你的声音，聊聊今天发生了什么？', '嗨，看到你在线，随便聊聊？', '声音很舒服，交个朋友吗？']
         };
+        let target;
         if (existing) {
           Object.assign(existing, soulObj);
+          target = existing;
         } else {
-          SOULS.unshift(soulObj);
+          target = soulObj;
         }
+        nextSouls.push(target);
+        byTgId.set(tid, target);
       });
+
+      // 以云端匹配池为准全量对齐 SOULS，移除已下线/被拉黑条目并更新改名等字段
+      SOULS.splice(0, SOULS.length, ...nextSouls);
+      poolLoadedOnce = true;
+
+      let stateChanged = false;
+      if (Array.isArray(state.signals)) {
+        state.signals.forEach(sig => {
+          if (!sig) return;
+          const tid = Number(sig.tgId);
+          const soul = Number.isFinite(tid) ? byTgId.get(tid) : SOULS.find(x => x.id === sig.soulId);
+          if (!soul) return;
+          if (soul.name && sig.name !== soul.name) { sig.name = soul.name; stateChanged = true; }
+          if (soul.avatar && sig.avatar !== soul.avatar) { sig.avatar = soul.avatar; stateChanged = true; }
+          if (soul.city && sig.planet !== soul.city) { sig.planet = soul.city; stateChanged = true; }
+        });
+      }
+      if (Array.isArray(state.heardBy)) {
+        state.heardBy.forEach(h => {
+          if (!h) return;
+          const soul = byTgId.get(Number(h.tgId));
+          if (!soul) return;
+          if (soul.name && h.name !== soul.name) { h.name = soul.name; stateChanged = true; }
+          if (soul.avatar && h.avatar !== soul.avatar) { h.avatar = soul.avatar; stateChanged = true; }
+        });
+      }
+      if (stateChanged) save();
+
+      if (!options.skipRender) {
+        scheduleOrbitRender();
+        const signalsView = document.getElementById('view-signals');
+        if (stateChanged || (signalsView && signalsView.classList.contains('active'))) {
+          renderSignals();
+        }
+      }
+      return true;
+    } finally {
+      poolPollInFlight = false;
     }
-    poolLoadedOnce = true;
+  }
+
+  window.ssRefreshPool = refreshPool;
+
+  async function loadPoolAndVoices(myVoicePath) {
+    return refreshPool({ myVoicePath, force: true, silent: false, skipRender: true });
   }
 
   async function refreshListens(isPoll) {
@@ -629,6 +713,12 @@
         if (!map[peerId]) {
           const peerInfo = s.peer || null;
           const soulPeer = SOULS.find(x => Number(x.tgId) === peerId);
+          if (soulPeer && peerInfo) {
+            let soulUpdated = false;
+            if (peerInfo.name && soulPeer.name !== peerInfo.name) { soulPeer.name = peerInfo.name; soulUpdated = true; }
+            if (peerInfo.avatar && soulPeer.avatar !== peerInfo.avatar) { soulPeer.avatar = peerInfo.avatar; soulUpdated = true; }
+            if (soulUpdated) scheduleOrbitRender();
+          }
           map[peerId] = {
             id: 'csig_' + peerId,
             soulId: 'tg_' + peerId,
@@ -675,6 +765,10 @@
       clearInterval(listenPollTimer);
       listenPollTimer = null;
     }
+    if (poolPollTimer) {
+      clearInterval(poolPollTimer);
+      poolPollTimer = null;
+    }
   }
 
   function startPolling() {
@@ -686,6 +780,9 @@
     listenPollTimer = setInterval(() => {
       if (!document.hidden && isAuthed) refreshListens(true);
     }, LISTEN_POLL_MS);
+    poolPollTimer = setInterval(() => {
+      if (!document.hidden && isAuthed) refreshPool({ isPoll: true, silent: true });
+    }, POOL_POLL_MS);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -694,6 +791,7 @@
     } else if (isAuthed) {
       refreshSignals(true);
       refreshListens(true);
+      refreshPool({ isPoll: true, silent: true, force: true });
       startPolling();
     }
   });
@@ -724,7 +822,7 @@
     _confirmOnboard();
     syncProfile().then(saved => {
       if (saved && blockedIds.size > 0) syncBlocksFromCloud();
-      if (saved && !poolLoadedOnce) loadPoolAndVoices(resolveVoicePath(saved.voice_path)).then(() => { renderOrbit(); renderSignals(); });
+      if (saved) refreshPool({ myVoicePath: resolveVoicePath(saved.voice_path), force: true, silent: true });
     });
   };
 

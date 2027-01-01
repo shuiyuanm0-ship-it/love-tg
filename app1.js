@@ -94,7 +94,7 @@ function confirmAge18(){
   if(!state.setupDone)openOnboardSheet();
 }
 function openModal(h,lock=false){modalLocked=!!lock;document.getElementById('modalBody').innerHTML=h;document.getElementById('modalMask').classList.add('show');document.body.classList.add('modal-open');}
-function closeModal(force=false){if(ageModalOpen&&!isAgeConfirmed())return;if(modalLocked&&!force)return;modalLocked=false;stopAll();document.getElementById('modalMask').classList.remove('show');document.body.classList.remove('modal-open');}
+function closeModal(force=false){if(ageModalOpen&&!isAgeConfirmed())return;if(modalLocked&&!force)return;modalLocked=false;stopAll();document.getElementById('modalMask').classList.remove('show');document.body.classList.remove('modal-open');if(window._orbitPendingRender){window._orbitPendingRender=false;const pv=document.getElementById('view-planet');if(pv&&pv.classList.contains('active')&&typeof renderOrbit==='function')renderOrbit();}}
 let pendingBlock=null;
 function confirmBlockUser(soulId,tgId,name){
   haptic();pendingBlock={soulId:soulId||'',tgId:tgId||null,name:name||'对方'};

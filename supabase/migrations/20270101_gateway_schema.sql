@@ -146,6 +146,17 @@ revoke all on table
   public.soul_blocks
 from anon, authenticated;
 
+-- 网关以 service_role 操作新表；Management API 建表不自动给 service_role 授权，
+-- 缺这步真机 get_me 会 42501 permission denied -> 500（2027-01-01 实测）。
+grant all on table
+  public.soul_profiles,
+  public.soul_signals,
+  public.soul_voice_listens,
+  public.soul_reports,
+  public.soul_blocks
+to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- -----------------------------------------------------------------------------
 -- 7. 举报自动限制触发器（30 天内被 >= 3 个不同用户举报 -> restricted，不覆盖 banned）
 -- -----------------------------------------------------------------------------

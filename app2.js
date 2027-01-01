@@ -1,23 +1,45 @@
-function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t==='planet'){renderRegion();renderOrbit();}if(t==='signals')renderSignals();if(t==='me')renderMe();}
+function switchTab(t){if(isRec)stopMyRecord();stopAll();haptic();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-'+t).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t==='planet'){renderRegion();renderOrbit();if(typeof window.ssRefreshPool==='function')window.ssRefreshPool({silent:true,force:true});}if(t==='signals')renderSignals();if(t==='me')renderMe();}
 function setPlanetFilter(f,el){haptic();pFilter=f;document.querySelectorAll('#planetTabs .tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.f===f));renderRegion();renderOrbit();}
 const renderHeader=()=>document.getElementById('headerMood').textContent=state.profile.mood;
 function renderRegion(){document.getElementById('regionLabel').textContent=state.region;document.getElementById('regionBtn').classList.toggle('locked',pFilter==='city');}
+let _lastOrbitSig='';
+function hasListenableVoice(s){
+  if(!s)return false;
+  if(s.voiceStatus&&s.voiceStatus!=='approved')return false;
+  return !!(s.voicePath||s.voiceUrl);
+}
 function renderOrbit(){
-  const sl=['os-1','os-2','os-3','os-4'],ol=document.getElementById('onlineText'),tgG=state.profile.targetGender||'';
-  if(!state.setupDone){ol.textContent='请先完成匹配偏好设置';document.getElementById('orbitSouls').innerHTML='';return;}
+  const sl=['os-1','os-2','os-3','os-4'],ol=document.getElementById('onlineText'),box=document.getElementById('orbitSouls'),tgG=state.profile.targetGender||'';
+  if(!ol||!box)return;
+  if(!state.setupDone){
+    const txt='请先完成匹配偏好设置';
+    if(ol.textContent!==txt)ol.textContent=txt;
+    if(_lastOrbitSig!=='__setup__'){_lastOrbitSig='__setup__';box.innerHTML='';}
+    return;
+  }
   const base=getBasePool(),cityList=pFilter==='city'?base.filter(s=>matchCity(s.city,state.region)):[];
   const relaxed=pFilter==='city'&&!cityList.length&&base.length>0;
   const ls=relaxed?base:getPool();
-  const voiceCount=SOULS.filter(s=>!!(s&&s.voiceUrl)).length,totalCount=SOULS.length;
+  const totalCount=ls.length,voiceCount=ls.filter(hasListenableVoice).length;
   if(!ls.length){
-    ol.textContent=`可听 ${voiceCount}/${totalCount} 人 · 暂时还没有其他声音，录好你的名片吧`;
-    document.getElementById('orbitSouls').innerHTML='<div class="orbit-empty">暂无在线声音 · 去“我的”录好声音名片吧</div>';
+    const txt='暂时还没有其他声音，先录好你的声音名片吧';
+    if(ol.textContent!==txt)ol.textContent=txt;
+    if(_lastOrbitSig!=='__empty__'){_lastOrbitSig='__empty__';box.innerHTML='<div class="orbit-empty">暂无在线声音 · 去“我的”录好声音名片吧</div>';}
     return;
   }
-  if(relaxed)ol.textContent=`同城暂无，已为你放宽到全部地区 · 可听 ${voiceCount}/${totalCount} 人`;
-  else if(pFilter==='city')ol.textContent=`已锁定「${state.region}」· 同城 ${ls.length} 人 · 可听 ${voiceCount}/${totalCount} 人`;
-  else ol.textContent=`只看${tgG} · 可听 ${voiceCount}/${totalCount} 人`;
-  document.getElementById('orbitSouls').innerHTML=ls.slice(0,4).map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</span><span class="os-label">${esc(s.name)}${s.city?' · '+esc(s.city):''}</span></button>`).join('');
+  const countText=voiceCount===totalCount?`可听 ${voiceCount} 人`:`在线 ${totalCount} 人 · 可听 ${voiceCount} 人`;
+  let nextText='';
+  if(relaxed)nextText=`同城暂无，已放宽到全部地区 · ${countText}`;
+  else if(pFilter==='city')nextText=`已锁定「${state.region}」· 同城 ${countText}`;
+  else nextText=`只看${tgG} · ${countText}`;
+  if(ol.textContent!==nextText)ol.textContent=nextText;
+  const top=ls.slice(0,4);
+  const sig=top.map(s=>`${s.id}|${s.name||''}|${s.city||''}|${s.avatar||''}|${s.bg||''}`).join(';;');
+  // 轨道数据未变化时不重写 DOM，避免轮询刷新导致闪烁或重置动画
+  if(sig!==_lastOrbitSig||!box.childElementCount){
+    _lastOrbitSig=sig;
+    box.innerHTML=top.map((s,i)=>`<button class="orbit-soul ${sl[i]}" onclick="openSoulById('${esc(s.id)}',false)"><span class="os-av" style="background:${safeBg(s.bg)}">${safeAvatar(s.avatar)}</span><span class="os-label">${esc(s.name)}${s.city?' · '+esc(s.city):''}</span></button>`).join('');
+  }
 }
 function openRegionSheet(){
   haptic();

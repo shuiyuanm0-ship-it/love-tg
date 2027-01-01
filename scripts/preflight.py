@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""SoulSpace 部署前/后一键自检（2027-01-01 真机坑固化）。
+
+每次部署网关或前端后、喊 AB 真机测试前，必须跑通本脚本（全绿才算部署完成）。
+覆盖真机踩过的坑：
+  1. diag 深检：env 注入 / service client 查库 / get_me 列形 / storage bucket
+     （坑：Management API 建表不自动给 service_role 授权，get_me 500）
+  2. 五张 soul_* 表 service_role 授权齐全（同上，数据库侧复核）
+  3. 假 initData 必须 401（验签生效；注意：假数据 401 不证明真链路通，
+     所以 1/2 的深检不能省——真链路靠 diag 深检 + AB 真机验收）
+  4. Pages 线上前端版本号与本地 index.html 一致
+     （坑：Pages max-age=600 + Telegram WebView 缓存，新版到不了手机）
+  5. 机器人菜单按钮 URL 指向当前入口 start.html
+     （坑：Telegram 会去掉菜单 URL 查询串，绕缓存只能换路径）
+
+任一失败打印 FAIL 原因并以非零退出。密钥全程走 Secure Vault surrogate，
+本脚本不读、不打印任何密钥值。
+"""
+import json
+import re
+import sys
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+REF = "qwccxhjmltkvpbhimhkr"
+GATEWAY = f"https://{REF}.supabase.co/functions/v1/telegram-api"
+PAGES = "https://shuiyuanm0-ship-it.github.io/love-tg"
+ENTRY = f"{PAGES}/start.html"
+BOT_USERNAME = "love_match_2026_bot"
+TABLES = ["soul_profiles", "soul_signals", "soul_voice_listens",
+          "soul_reports", "soul_blocks"]
+NEED_PRIVS = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+REPO = Path(__file__).resolve().parent.parent
+HOME = Path.home()
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
+    if not ok:
+        failures.append(name)
+
+
+def http(url, data=None, headers=None):
+    h = {"User-Agent": "soulspace-preflight/1.0"}
+    h.update(headers or {})
+    last = None
+    for _ in range(3):
+        req = urllib.request.Request(url, data=data, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+        except Exception as e:  # 代理偶发断连，重试
+            last = e
+    raise last
+
+
+def check_diag():
+    status, body = http(GATEWAY + "?diag=1")
+    try:
+        d = json.loads(body)
+    except Exception:
+        check("diag 深检", False, f"HTTP {status} 非 JSON")
+        return
+    deep = d.get("deep") or {}
+    # 兼容两种格式：旧版 deep.profiles_count.ok / 新版 checks 布尔
+    checks = d.get("checks") or {}
+    def sub(key):
+        if key in checks:
+            return bool(checks[key])
+        v = deep.get(key)
+        return bool(v and v.get("ok"))
+    bot_ok = (d.get("bot") or {}).get("username") == BOT_USERNAME or checks.get("bot") is True
+    check("diag: bot 身份", bot_ok, BOT_USERNAME)
+    check("diag: env 注入", sub("env") if "env" in checks else
+          all((d.get("env") or {}).get(k, {}).get("present")
+              for k in ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]))
+    check("diag: service client 查库", sub("profiles_count"))
+    check("diag: get_me 列形查询", sub("get_me_shape"))
+    check("diag: storage bucket", sub("buckets"))
+    # 脱敏红线：diag 不许再返回 token 长度 / env 细节
+    leak = "token_len" in d or "env" in d
+    check("diag: 已脱敏（无 token_len/env 细节）", not leak,
+          "仍返回敏感细节，需部署脱敏版" if leak else "")
+
+
+def check_grants():
+    sys.path.insert(0, str(HOME / "workspace/custom-connectors/custom.supabase/bin"))
+    from supabase_mgmt import call
+    q = ("select table_name, privilege_type from information_schema.role_table_grants "
+         "where grantee='service_role' and table_schema='public' "
+         "and table_name like 'soul_%'")
+    status, body = call("POST", f"/v1/projects/{REF}/database/query", {"query": q})
+    if status not in (200, 201):
+        check("service_role 授权", False, f"Management API HTTP {status}")
+        return
+    grants = {}
+    for row in json.loads(body):
+        grants.setdefault(row["table_name"], set()).add(row["privilege_type"])
+    for t in TABLES:
+        missing = NEED_PRIVS - grants.get(t, set())
+        check(f"service_role 授权 {t}", not missing,
+              f"缺 {sorted(missing)}，执行 grant all on {t} to service_role" if missing else "")
+
+
+def check_fake_initdata():
+    payload = json.dumps({
+        "initData": "user=%7B%22id%22%3A12345%7D&auth_date=1700000000&hash="
+                    + "0" * 64,
+        "action": "get_me", "payload": {},
+    }).encode()
+    status, body = http(GATEWAY, data=payload, headers={
+        "Content-Type": "application/json",
+        "Origin": "https://shuiyuanm0-ship-it.github.io",
+    })
+    check("假 initData 被拒", status == 401, f"HTTP {status}")
+
+
+def check_pages_version():
+    local = (REPO / "index.html").read_text()
+    versions = set(re.findall(r"\?v=([0-9a-zA-Z]+)", local))
+    check("本地版本号统一", len(versions) == 1, str(sorted(versions)))
+    if len(versions) != 1:
+        return
+    v = versions.pop()
+    for page in ["index.html", "start.html"]:
+        status, body = http(f"{PAGES}/{page}?preflight=1")
+        online = set(re.findall(r"\?v=([0-9a-zA-Z]+)", body))
+        check(f"Pages {page} 版本={v}", status == 200 and online == {v},
+              f"HTTP {status} 线上版本 {sorted(online)}，等缓存过期或换入口路径")
+
+
+def check_menu_button():
+    sys.path.insert(0, str(HOME / "workspace/custom-connectors/custom.telegram-bot/bin"))
+    from telegram_bot import call
+    res = call("getChatMenuButton")
+    url = ((res.get("result") or {}).get("web_app") or {}).get("url", "")
+    check("菜单按钮 URL", url == ENTRY, url or str(res)[:120])
+
+
+def main():
+    check_diag()
+    check_grants()
+    check_fake_initdata()
+    check_pages_version()
+    check_menu_button()
+    print()
+    if failures:
+        print(f"自检未通过（{len(failures)} 项）：{failures}")
+        print("不要喊 AB 真机测试，先修上面 FAIL 项。")
+        sys.exit(1)
+    print("自检全绿。可以喊 AB 真机验收（18+ → 性别 → 录名片 → 审核 → 双账号）。")
+
+
+if __name__ == "__main__":
+    main()
